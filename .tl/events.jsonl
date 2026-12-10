@@ -384,3 +384,7 @@
 {"time":"2026-12-10T22:48:16Z","event":"claimed","task_id":"task-zah","actor":"pi-agent"}
 {"time":"2026-12-10T22:48:35Z","event":"note_added","task_id":"task-zah","actor":"pi-agent"}
 {"time":"2026-12-10T22:48:35Z","event":"closed","task_id":"task-zah","actor":"pi-agent"}
+{"time":"2026-12-10T23:00:44Z","event":"created","task_id":"task-aqy","actor":"pi-agent"}
+{"time":"2026-12-10T23:00:47Z","event":"claimed","task_id":"task-aqy","actor":"pi-agent"}
+{"time":"2026-12-10T23:01:22Z","event":"note_added","task_id":"task-aqy","actor":"pi-agent"}
+{"time":"2026-12-10T23:01:22Z","event":"closed","task_id":"task-aqy","actor":"pi-agent"}

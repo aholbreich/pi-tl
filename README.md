@@ -132,10 +132,13 @@ Run these from the extension checkout with Node.js and npm installed:
 ```sh
 npm ci
 npm run check       # TypeScript check
+npm run lint        # type-aware ESLint checks for extensions/**/*.ts
 npm test            # unit/integration tests via node:test
 npm run test:bdd    # Cucumber features
 # npm run test:all  # node:test followed by Cucumber
 ```
+
+Lint uses TypeScript's type information to flag ignored promises, promises used where a boolean or void callback is expected, and `await` on non-promises. It does not format files or run the extension. The release workflow runs it before publishing.
 
 Behavior specifications live in `features/`; follow the [Gherkin guidelines](docs/gherkin-guidelines.md) when changing behavior.
 
