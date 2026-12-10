@@ -30,6 +30,15 @@ type BoardSection = {
 	tasks: TaskSummary[];
 };
 
+const STATUS_SECTIONS: ReadonlyMap<unknown, string> = new Map([
+	["in_progress", "In progress"], ["blocked", "Blocked"], ["pending_human", "Pending human"],
+	["done", "Done"], ["cancelled", "Cancelled"],
+]);
+
+const WORKFLOW_KEYS: ReadonlyMap<string, BoardAction> = new Map([
+	["i", "implement"], ["r", "refine"], ["v", "review"], ["p", "plan"],
+]);
+
 type BoardTui = { requestRender(): void };
 
 type PanelColor = TaskVisualColor;
@@ -98,22 +107,22 @@ async function loadBoardSections(pi: ExtensionAPI, ctx: Pick<ExtensionContext, "
 		{ label: "Done", icon: "✓", tasks: [] },
 		{ label: "Cancelled", icon: "✗", tasks: [] },
 	];
-	const statusSections = new Map<string, string>([
-		["in_progress", "In progress"], ["blocked", "Blocked"], ["pending_human", "Pending human"],
-		["done", "Done"], ["cancelled", "Cancelled"],
-	]);
 	const seen = new Set<string>();
 	for (const task of inventory) {
 		if (typeof task.id !== "string" || seen.has(task.id)) continue;
 		seen.add(task.id);
-		let label = typeof task.status === "string" ? statusSections.get(task.status) ?? "Other" : "Other";
-		if (label !== "Done" && label !== "Cancelled") {
-			if (staleIds.has(task.id)) label = "Stale claims";
-			else if (task.status === "open") label = readyIds.has(task.id) ? "Ready" : "Waiting";
-		}
+		const label = sectionLabel(task, readyIds, staleIds);
 		sections.find((section) => section.label === label)!.tasks.push(task);
 	}
 	return sections;
+}
+
+function sectionLabel(task: TaskSummary, readyIds: ReadonlySet<unknown>, staleIds: ReadonlySet<unknown>): string {
+	const label = STATUS_SECTIONS.get(task.status) ?? "Other";
+	if (label === "Done" || label === "Cancelled") return label;
+	if (staleIds.has(task.id)) return "Stale claims";
+	if (task.status !== "open") return label;
+	return readyIds.has(task.id) ? "Ready" : "Waiting";
 }
 
 function isFocusedSection(section: BoardSection): boolean {
@@ -166,7 +175,7 @@ export class TaskLedgerBoardComponent {
 
 	render(width: number): string[] {
 		const selected = this.selectedEntry();
-		const title = `Task Ledger Board${selected ? ` - ${selected.id}` : ""}`;
+		const title = selected ? `Task Ledger Board - ${selected.id}` : "Task Ledger Board";
 		const toggleHint = this.viewMode === "all" ? "focused" : "show all";
 		const keyRows = this.mode === "details"
 			? [
@@ -198,58 +207,39 @@ export class TaskLedgerBoardComponent {
 	}
 
 	handleInput(data: string): void {
-		if (isEscape(data)) {
+		if (isEscape(data) || data === "q") {
 			if (this.mode === "details") this.backToList();
 			else this.done(undefined);
 			return;
 		}
-		if (data === "q") {
-			if (this.mode === "details") this.backToList();
-			else this.done(undefined);
-			return;
-		}
-		if (this.mode === "details" && data === "b") {
-			this.backToList();
-			return;
-		}
-		if (this.mode === "details" && data === "c") {
-			const selected = this.selectedEntry();
-			if (selected) this.done({ action: "cancel", id: selected.id });
-			return;
-		}
-		if (this.mode === "details" && data === "x") {
-			const selected = this.selectedEntry();
-			if (selected) this.done({ action: "remove", id: selected.id });
-			return;
-		}
-		if (this.mode === "details" && (isArrowUp(data) || data === "k")) {
-			this.scrollDetails(-1);
-			return;
-		}
-		if (this.mode === "details" && (isArrowDown(data) || data === "j")) {
-			this.scrollDetails(1);
-			return;
-		}
-		if (this.mode === "list" && data === "a") {
-			this.toggleViewMode();
-			return;
-		}
-		if (this.mode === "list" && (isArrowUp(data) || data === "k")) {
-			this.move(-1);
-			return;
-		}
-		if (this.mode === "list" && (isArrowDown(data) || data === "j")) {
-			this.move(1);
-			return;
-		}
+		const handled = this.mode === "details" ? this.handleDetailsInput(data) : this.handleListInput(data);
+		if (handled) return;
 		if (isEnter(data) || data === "d") {
 			void this.showDetails();
 			return;
 		}
-		if (data === "i") this.finish("implement");
-		if (data === "r") this.finish("refine");
-		if (data === "v") this.finish("review");
-		if (data === "p") this.finish("plan");
+		const action = WORKFLOW_KEYS.get(data);
+		if (action) this.finish(action);
+	}
+
+	/** Handle keys specific to the details view; returns false for keys shared with the list. */
+	private handleDetailsInput(data: string): boolean {
+		if (data === "b") this.backToList();
+		else if (data === "c") this.finish("cancel");
+		else if (data === "x") this.finish("remove");
+		else if (isArrowUp(data) || data === "k") this.scrollDetails(-1);
+		else if (isArrowDown(data) || data === "j") this.scrollDetails(1);
+		else return false;
+		return true;
+	}
+
+	/** Handle keys specific to the list view; returns false for keys shared with details. */
+	private handleListInput(data: string): boolean {
+		if (data === "a") this.toggleViewMode();
+		else if (isArrowUp(data) || data === "k") this.move(-1);
+		else if (isArrowDown(data) || data === "j") this.move(1);
+		else return false;
+		return true;
 	}
 
 	invalidate(): void {}
@@ -506,7 +496,7 @@ export class TaskLedgerBoardComponent {
 
 	private keyFooterLines(fullWidth: number, keyRows: Array<Array<{ k: string; d: string }>>): string[] {
 		const innerWidth = Math.max(1, fullWidth - 4);
-		const cols = keyRows[0].length;
+		const cols = keyRows[0]?.length ?? 1;
 
 		// If content doesn't fit in columns, render each row as a plain dim line.
 		const maxCellLen = Math.max(...keyRows.flat().map(({ k, d }) => k.length + 1 + d.length));
@@ -541,10 +531,9 @@ export class TaskLedgerBoardComponent {
 		const borderLen = Math.max(0, innerWidth - titleText.length);
 		const leftLen = Math.floor(borderLen / 2);
 		const rightLen = borderLen - leftLen;
-		return this.theme.bg(
-			"customMessageBg",
-			`${this.theme.fg("text", `╭${"─".repeat(leftLen)}`)}${this.theme.fg("text", this.theme.bold(titleText))}${this.theme.fg("text", `${"─".repeat(rightLen)}╮`)}`,
-		);
+		const left = this.theme.fg("text", "╭" + "─".repeat(leftLen));
+		const right = this.theme.fg("text", "─".repeat(rightLen) + "╮");
+		return this.theme.bg("customMessageBg", left + this.theme.fg("text", this.theme.bold(titleText)) + right);
 	}
 
 	private borderBottom(width: number): string {

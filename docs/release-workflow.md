@@ -26,7 +26,7 @@ git push --follow-tags
 | Bump + tag | `npm version` updates `package.json` version + creates `vX.Y.Z` git tag | Built-in |
 | Publish | Push of `v*.*.*` tag triggers CI → `npm publish` with provenance | `.github/workflows/publish.yml` |
 
-Before publishing, CI checks that the tag matches `package.json`, installs locked dependencies with `npm ci`, runs TypeScript checks plus the full unit/BDD suite, and inspects the package with `npm pack --dry-run`.
+Before publishing, CI checks that the tag matches `package.json`, installs locked dependencies with `npm ci`, runs `npm run verify` (the same gate as pushes and pull requests), and inspects the package with `npm pack --dry-run`.
 
 ## Commit conventions
 

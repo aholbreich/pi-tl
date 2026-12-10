@@ -131,20 +131,37 @@ Run these from the extension checkout with Node.js and npm installed:
 
 ```sh
 npm ci
-npm run check       # TypeScript check
-npm run lint        # type-aware ESLint checks for extensions/**/*.ts
-npm test            # unit/integration tests via node:test
-npm run test:bdd    # Cucumber features
-# npm run test:all  # node:test followed by Cucumber
+npm run check         # static checks: typecheck, lint, arch, knip
+npm run verify        # full gate as in CI: check, all tests, package smoke test
+
+npm run typecheck     # TypeScript only
+npm run lint          # type-aware ESLint checks for extensions/**/*.ts
+npm test              # unit/integration tests via node:test
+npm run test:bdd      # Cucumber features
+npm run test:all      # node:test followed by Cucumber
+npm run test:package  # pack, install and load the extension in Pi
 ```
 
-Lint uses TypeScript's type information to flag ignored promises, promises used where a boolean or void callback is expected, and `await` on non-promises. It does not format files or run the extension. The release workflow runs it before publishing.
+Lint uses TypeScript's type information to flag ignored promises, promises used where a boolean or void callback is expected, and `await` on non-promises. `eslint-plugin-sonarjs` adds its recommended rules for likely bugs and hard-to-follow code, such as functions above a cognitive complexity of 15; split those into smaller functions. All findings are errors, so they block `npm run check`, CI and releases. Lint does not format files or run the extension.
 
 ### Push and pull request checks
 
-Every branch or tag push runs `npm test` (Node unit and integration tests) against the pushed revision, even without an open PR. This job does not publish.
+Every branch push, pull request and release tag runs `npm ci` and `npm run verify` on Node 24. Any failure blocks, including Knip findings, and a failing tag is not published.
 
-GitHub Actions uses Node 24 to run `npm ci`, `npm run check`, `npm run lint`, `npm run test:all`, and `npm run test:package` on every PR. The last command needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and checks that Pi loads it and registers `/tl-board`. It doesn't call a model or run `tl`. Knip also runs on PRs, initially as a non-blocking report.
+The package smoke test needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and checks that Pi loads it and registers `/tl-board`. It doesn't call a model or run `tl`.
+
+CodeQL scans pull requests and `main` for security problems. Dependabot proposes weekly npm and GitHub Actions updates.
+
+### Checking import boundaries with dependency-cruiser
+
+Run `npm run arch` locally. It scans `extensions/` without running Pi and fails `npm run check` if any forbidden import is found. To see the graph rather than the verdict, run `npm run --silent arch -- --output-type dot > /tmp/pi-tl.dot` (optionally render with Graphviz: `dot -Tsvg /tmp/pi-tl.dot -o /tmp/pi-tl.svg`).
+
+`.dependency-cruiser.cjs` defines rules as `from` (importer) and `to` (imported module) pairs:
+
+- Extension modules must not form import cycles, even through intermediate files.
+- The pure helpers `args.ts`, `keys.ts`, and `tasks.ts` may import one another, but not UI, Pi, Node, or other modules. If adding a new pure helper, review and extend the allowlist in both patterns.
+- Extension code must not import Node’s `child_process` directly. Use `cli.ts` for CLI execution. This checks imports, not method calls: it cannot detect someone calling `pi.exec()` elsewhere.
+- Imports must resolve. The configuration reads `tsconfig.json`, maps `.js` specifiers back to `.ts` sources, and includes type-only imports. External dependencies are resolved but their internals are not traversed.
 
 ### Finding unused code with Knip
 
@@ -153,10 +170,10 @@ npm run knip                             # full report; nonzero if issues found
 npm run knip -- --files                  # files unreachable from known entry points
 npm run knip -- --exports                # unused exports and exported types
 npm run knip -- --dependencies           # dependency and import-resolution issues
-npm run knip -- --trace-export runTlTool # investigate one export
+npm run knip -- --trace-export runTl     # investigate one export
 ```
 
-Knip follows imports from entry points instead of executing code. `knip.json` includes Pi's manifest entry point, the legacy `extensions/tl.ts` entry point, Node tests, and Cucumber steps. An **unused export** can still be used inside its own file: the fix may be to remove `export`, not the implementation. An **unused dependency** is declared but has no detected consumer; an **unlisted dependency** is referenced without being declared. An **unresolved import** points to something Knip can't find. These are review leads, not proof that deletion is safe: for example, tests call `loadTlModule(name)` dynamically, which can hide test-only consumers. Search for the symbol and check runtime entry points before editing; rerun tests and the package smoke test afterward. No automatic fixes run in CI.
+Knip follows imports from entry points instead of executing code. `knip.json` includes Pi's manifest entry point, the legacy `extensions/tl.ts` entry point, Node tests, and Cucumber steps. An **unused export** can still be used inside its own file: the fix may be to remove `export`, not the implementation. An **unused dependency** is declared but has no detected consumer; an **unlisted dependency** is referenced without being declared. An **unresolved import** points to something Knip can't find. These are review leads, not proof that deletion is safe. Tests call `loadTlModule(name)` dynamically, so Knip cannot see exports used only by tests: mark those with a `@testonly` JSDoc tag. Search for the symbol and check runtime entry points before editing; rerun tests and the package smoke test afterward. No automatic fixes run in CI.
 
 Behavior specifications live in `features/`; follow the [Gherkin guidelines](docs/gherkin-guidelines.md) when changing behavior.
 

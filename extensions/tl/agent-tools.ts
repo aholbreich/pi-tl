@@ -4,6 +4,14 @@ import { addOptional, addTags } from "./args.js";
 import { runTl } from "./cli.js";
 import { Priority } from "./schemas.js";
 
+type FailedCreation = {
+	index: number;
+	title: string;
+	exitCode: number;
+	stdout: string;
+	stderr: string;
+};
+
 /**
  * Register the small set of LLM-callable helpers that add value beyond the tl CLI.
  *
@@ -39,7 +47,7 @@ export function registerTlTools(pi: ExtensionAPI): void {
 		}),
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const created: unknown[] = [];
-			const failed: Array<Record<string, unknown>> = [];
+			const failed: FailedCreation[] = [];
 
 			for (const [index, task] of params.tasks.entries()) {
 				const args = ["create", "--title", task.title, "--json"];

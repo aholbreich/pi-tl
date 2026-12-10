@@ -7,6 +7,31 @@ import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, workflo
 const TL_BOARD_SHORTCUT = "alt+l";
 const TL_INSTALL_GUIDE = "https://github.com/aholbreich/tl#installation-options";
 
+type LifecycleAction = "cancel" | "remove";
+
+const LIFECYCLE_ACTIONS = {
+	cancel: {
+		title: "Cancel task?",
+		consequence: "This will mark the task as cancelled.",
+		reasonTitle: "Reason for cancellation",
+		reasonPlaceholder: "cancelled from board",
+		defaultReason: "cancelled from board",
+		flags: [],
+		verb: "Cancel",
+		pastTense: "Cancelled",
+	},
+	remove: {
+		title: "Remove task?",
+		consequence: "This cannot be undone.",
+		reasonTitle: "Reason for removal",
+		reasonPlaceholder: "created by mistake",
+		defaultReason: "removed from board",
+		flags: ["--force"],
+		verb: "Remove",
+		pastTense: "Removed",
+	},
+} as const;
+
 /**
  * Register user-facing slash commands.
  *
@@ -111,34 +136,7 @@ async function openBoardAndHandleSelection(pi: ExtensionAPI, ctx: ExtensionConte
 		if (!selection) return;
 
 		if (selection.action === "cancel" || selection.action === "remove") {
-			const isCancel = selection.action === "cancel";
-			const confirmed = await ctx.ui.confirm(
-				isCancel ? "Cancel task?" : "Remove task?",
-				isCancel
-					? `Cancel ${selection.id}? This will mark the task as cancelled.`
-					: `Remove ${selection.id}? This cannot be undone.`,
-			);
-			if (!confirmed) continue; // back to board
-
-			const reason = await ctx.ui.input(
-				isCancel ? "Reason for cancellation" : "Reason for removal",
-				isCancel ? "cancelled from board" : "created by mistake",
-			);
-			const lifecycleArgs = [
-				isCancel ? "cancel" : "remove",
-				selection.id,
-				"--message",
-				reason || (isCancel ? "cancelled from board" : "removed from board"),
-			];
-			if (!isCancel) lifecycleArgs.push("--force");
-			const run = await runTl(pi, execCtx, lifecycleArgs);
-			if (run.exitCode === 0 && onLedgerChanged) await onLedgerChanged(ctx);
-			ctx.ui.notify(
-				run.exitCode === 0
-					? `${isCancel ? "Cancelled" : "Removed"} ${selection.id}.`
-					: run.stderr.trim() || `${isCancel ? "Cancel" : "Remove"} failed`,
-				run.exitCode === 0 ? "info" : "error",
-			);
+			await confirmAndRunLifecycleAction(pi, ctx, execCtx, selection.action, selection.id, onLedgerChanged);
 			continue; // re-open board
 		}
 
@@ -146,6 +144,29 @@ async function openBoardAndHandleSelection(pi: ExtensionAPI, ctx: ExtensionConte
 		await handleBoardSelection(pi, ctx, selection);
 		return;
 	}
+}
+
+/** Ask for confirmation and a reason, then cancel or remove the task through tl. */
+async function confirmAndRunLifecycleAction(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	execCtx: Pick<ExtensionContext, "cwd" | "signal">,
+	action: LifecycleAction,
+	id: string,
+	onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>,
+): Promise<void> {
+	const text = LIFECYCLE_ACTIONS[action];
+	const confirmed = await ctx.ui.confirm(text.title, `${text.verb} ${id}? ${text.consequence}`);
+	if (!confirmed) return;
+
+	const reason = await ctx.ui.input(text.reasonTitle, text.reasonPlaceholder);
+	const run = await runTl(pi, execCtx, [action, id, "--message", reason || text.defaultReason, ...text.flags]);
+	if (run.exitCode !== 0) {
+		ctx.ui.notify(run.stderr.trim() || `${text.verb} failed`, "error");
+		return;
+	}
+	await onLedgerChanged?.(ctx);
+	ctx.ui.notify(`${text.pastTense} ${id}.`, "info");
 }
 
 async function handleBoardSelection(pi: ExtensionAPI, ctx: ExtensionContext, selection: BoardSelection): Promise<void> {

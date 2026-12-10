@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "entry": ["extensions/tl/index.ts", "extensions/tl.ts", "tests/*.test.mjs", "features/step-definitions/**/*.ts"],
-  "project": ["extensions/**/*.ts", "features/**/*.ts", "tests/**/*.mjs", "scripts/**/*.js", "*.mjs"]
+  "project": ["extensions/**/*.ts", "features/**/*.ts", "tests/**/*.mjs", "scripts/**/*.js", "*.mjs"],
+  "tags": ["-testonly"]
 }
