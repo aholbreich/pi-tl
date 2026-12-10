@@ -1,9 +1,12 @@
-name: Push unit tests
-on: push # All branches and tags, not just release tags.
+name: Checks
+on:
+  push:
+    branches: ['**'] # Release tags run the same gate in publish.yml.
+  pull_request:
 permissions:
   contents: read
 jobs:
-  unit:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,4 +15,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm run verify

@@ -24,46 +24,88 @@
 // Raw byte sequence constants (useful for test fixtures)
 // ---------------------------------------------------------------------------
 
-/** Legacy raw ESC byte. */
+/**
+ * Legacy raw ESC byte.
+ * @testonly
+ */
 export const BYTE_ESC = "\x1b";
 
-/** Kitty CSI-u: Escape key, no modifier. */
+/**
+ * Kitty CSI-u: Escape key, no modifier.
+ * @testonly
+ */
 export const KITTY_ESC = "\x1b[27u";
 
-/** Kitty CSI-u: Escape key, modifier byte present (mod=1 = none). */
+/**
+ * Kitty CSI-u: Escape key, modifier byte present (mod=1 = none).
+ * @testonly
+ */
 export const KITTY_ESC_MOD1 = "\x1b[27;1u";
 
-/** xterm modifyOtherKeys: Escape key (27; modifierIdx=1; keycode=27). */
+/**
+ * xterm modifyOtherKeys: Escape key (27; modifierIdx=1; keycode=27).
+ * @testonly
+ */
 export const MODIFY_OTHER_KEYS_ESC = "\x1b[27;1;27~";
 
-/** Kitty CSI-u: Enter key, no modifier. */
+/**
+ * Kitty CSI-u: Enter key, no modifier.
+ * @testonly
+ */
 export const KITTY_ENTER = "\x1b[13u";
 
-/** Kitty CSI-u: Enter key, modifier byte present (mod=1 = none). */
+/**
+ * Kitty CSI-u: Enter key, modifier byte present (mod=1 = none).
+ * @testonly
+ */
 export const KITTY_ENTER_MOD1 = "\x1b[13;1u";
 
-/** Legacy Enter: carriage return. */
+/**
+ * Legacy Enter: carriage return.
+ * @testonly
+ */
 export const BYTE_CR = "\r";
 
-/** Legacy Enter: line feed. */
+/**
+ * Legacy Enter: line feed.
+ * @testonly
+ */
 export const BYTE_LF = "\n";
 
-/** Legacy CSI up arrow. */
+/**
+ * Legacy CSI up arrow.
+ * @testonly
+ */
 export const CSI_UP = "\x1b[A";
 
-/** SS3 up arrow. */
+/**
+ * SS3 up arrow.
+ * @testonly
+ */
 export const SS3_UP = "\x1bOA";
 
-/** Kitty arrow shorthand: up. */
+/**
+ * Kitty arrow shorthand: up.
+ * @testonly
+ */
 export const KITTY_ARROW_UP = "\x1b[1;1A";
 
-/** Legacy CSI down arrow. */
+/**
+ * Legacy CSI down arrow.
+ * @testonly
+ */
 export const CSI_DOWN = "\x1b[B";
 
-/** SS3 down arrow. */
+/**
+ * SS3 down arrow.
+ * @testonly
+ */
 export const SS3_DOWN = "\x1bOB";
 
-/** Kitty arrow shorthand: down. */
+/**
+ * Kitty arrow shorthand: down.
+ * @testonly
+ */
 export const KITTY_ARROW_DOWN = "\x1b[1;1B";
 
 // ---------------------------------------------------------------------------

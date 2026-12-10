@@ -227,7 +227,7 @@ export class TaskLedgerOverlay {
 		if (this.snapshot.blocked.length > 0) parts.push(this.uiCtx.theme.fg("error", `▲${this.snapshot.blocked.length}`));
 		if (this.snapshot.pendingHuman.length > 0) parts.push(this.uiCtx.theme.fg("warning", `?${this.snapshot.pendingHuman.length}`));
 		if (this.snapshot.stale.length > 0) parts.push(this.uiCtx.theme.fg("warning", `◇${this.snapshot.stale.length}`));
-		this.uiCtx.setStatus("pi-tl", `${this.uiCtx.theme.fg("success", `${label}:`)} ${parts.join(" ")}`);
+		this.uiCtx.setStatus("pi-tl", [this.uiCtx.theme.fg("success", `${label}:`), ...parts].join(" "));
 	}
 
 	private updateWidget(): void {
@@ -307,10 +307,6 @@ export class TaskLedgerOverlay {
 			width,
 		});
 	}
-
-	private sections(): OverlaySection[] {
-		return overlaySections(this.snapshot);
-	}
 }
 
 /**
@@ -336,46 +332,69 @@ export function renderOverlayLines(
 	const summary = sections.map((section) => `${section.tasks.length} ${section.label.toLowerCase()}`).join(" · ");
 	const lines = [fitStyled(theme, width, "accent", "●", `Task Ledger  ${summary}`)];
 
-	let readyLegendShown = false;
-	let legendIndex: number | undefined;
-	let lastBranchIndex: number | undefined;
+	const layout: OverlayLayout = { lines, legendIndex: undefined, lastBranchIndex: undefined };
 	for (const section of sections) {
-		const visible = section.tasks.slice(0, MAX_TASKS_PER_SECTION);
-		for (const task of visible) {
-			if (lines.length >= MAX_OVERLAY_LINES) break;
-			const rows = renderTaskRow(section, task, width);
-			if (rows.length > 0) lastBranchIndex = lines.length;
-			for (const row of rows) {
-				if (lines.length >= MAX_OVERLAY_LINES) break;
-				lines.push(row.text);
-			}
-			// Reserve a subordinate line after the target's complete wrapped title.
-			// Its outer connector depends on whether another branch fits below it.
-			if (section.label === "Ready" && !readyLegendShown) {
-				if (rows.length > 0 && lines.length < MAX_OVERLAY_LINES) {
-					legendIndex = lines.length;
-					lines.push("");
-				}
-				readyLegendShown = true;
-			}
-		}
-		const remaining = section.tasks.length - visible.length;
-		if (remaining > 0 && lines.length < MAX_OVERLAY_LINES) {
-			lastBranchIndex = lines.length;
-			lines.push(fitStyled(theme, width, "dim", "├─", `${remaining} more ${section.label.toLowerCase()}`));
-		}
-		if (lines.length >= MAX_OVERLAY_LINES) break;
+		appendSection(layout, theme, width, section, (task) => renderTaskRow(section, task, width));
 	}
+	finishConnectors(layout, theme, width);
+	return lines;
+}
 
+type OverlayLayout = {
+	lines: string[];
+	/** Line reserved for the Ready action legend. */
+	legendIndex: number | undefined;
+	/** Most recent line that starts a branch; it becomes the closing connector. */
+	lastBranchIndex: number | undefined;
+};
+
+function isFull(layout: OverlayLayout): boolean {
+	return layout.lines.length >= MAX_OVERLAY_LINES;
+}
+
+/** Add a section's first tasks and its "more" line, stopping when the overlay is full. */
+function appendSection(
+	layout: OverlayLayout,
+	theme: Theme,
+	width: number,
+	section: OverlaySection,
+	renderRows: (task: TaskSummary) => RenderedLine[],
+): void {
+	const visible = section.tasks.slice(0, MAX_TASKS_PER_SECTION);
+	for (const [index, task] of visible.entries()) {
+		if (isFull(layout)) return;
+		appendTask(layout, renderRows(task), section.label === "Ready" && index === 0);
+	}
+	const remaining = section.tasks.length - visible.length;
+	if (remaining > 0 && !isFull(layout)) {
+		layout.lastBranchIndex = layout.lines.length;
+		layout.lines.push(fitStyled(theme, width, "dim", "├─", `${remaining} more ${section.label.toLowerCase()}`));
+	}
+}
+
+function appendTask(layout: OverlayLayout, rows: RenderedLine[], withLegend: boolean): void {
+	if (rows.length === 0) return;
+	layout.lastBranchIndex = layout.lines.length;
+	const room = MAX_OVERLAY_LINES - layout.lines.length;
+	layout.lines.push(...rows.slice(0, room).map((row) => row.text));
+	// Reserve a subordinate line after the target's complete wrapped title.
+	// Its outer connector depends on whether another branch fits below it.
+	if (withLegend && !isFull(layout)) {
+		layout.legendIndex = layout.lines.length;
+		layout.lines.push("");
+	}
+}
+
+/** Close the last branch and fill in the reserved legend line. */
+function finishConnectors({ lines, legendIndex, lastBranchIndex }: OverlayLayout, theme: Theme, width: number): void {
 	if (lastBranchIndex !== undefined) {
-		lines[lastBranchIndex] = lines[lastBranchIndex].replace("├─", "└─");
+		lines[lastBranchIndex] = (lines[lastBranchIndex] ?? "").replace("├─", "└─");
 	}
 	if (legendIndex !== undefined) {
 		const continued = lastBranchIndex !== undefined && lastBranchIndex > legendIndex;
 		const prefix = continued ? "│    ↳ " : "     ↳ ";
 		lines[legendIndex] = theme.fg("dim", truncateText(prefix + READY_ACTION_LEGEND, width));
 	}
-	return lines;
 }
 
 function overlaySections(snapshot: OverlaySnapshot): OverlaySection[] {

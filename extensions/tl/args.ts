@@ -9,14 +9,6 @@ export function addOptional(args: string[], flag: string, value: unknown): void 
 	if (typeof value === "string" && value.trim() !== "") args.push(flag, value.trim());
 }
 
-export function addBoolean(args: string[], flag: string, value: unknown): void {
-	if (value === true) args.push(flag);
-}
-
-export function addPositional(args: string[], value: unknown): void {
-	if (typeof value === "string" && value.trim() !== "") args.push(value.trim());
-}
-
 export function addTags(args: string[], tags: unknown): void {
 	if (!Array.isArray(tags)) return;
 	for (const tag of tags) {

@@ -18,12 +18,6 @@ export type TlRun = {
 	jsonParseError?: string;
 };
 
-export type TlToolResult = {
-	content: Array<{ type: "text"; text: string }>;
-	details: Record<string, unknown>;
-	isError?: boolean;
-};
-
 type TlColor = "auto" | "never" | "always";
 
 type RunTlOptions = {
@@ -32,18 +26,6 @@ type RunTlOptions = {
 	/** Keep agent tools color-free; allow human UI commands to opt into color. */
 	color?: TlColor;
 };
-
-/**
- * Quote values only for display. Execution uses argv arrays, so this is just
- * to make output like `$ tl ready --json` readable for the user/model.
- */
-function shellQuote(value: string): string {
-	return /^[A-Za-z0-9_./:=@-]+$/.test(value) ? value : JSON.stringify(value);
-}
-
-function formatCommand(command: string[]): string {
-	return command.map(shellQuote).join(" ");
-}
 
 function stringifyError(error: unknown): string {
 	if (error instanceof Error) return error.message;
@@ -66,7 +48,7 @@ export async function runTl(
 	const fullArgs = ["--color", color, ...args];
 	const result = await pi.exec("tl", fullArgs, {
 		cwd: ctx.cwd,
-		signal: ctx.signal,
+		...(ctx.signal && { signal: ctx.signal }),
 		timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
 	});
 
@@ -117,77 +99,45 @@ export async function getTlVersion(pi: ExtensionAPI, ctx: Pick<ExtensionContext,
 	return parseTlVersion(await probeTlVersion(pi, ctx));
 }
 
+const CORE_VERSION_RE = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/;
+const IDENTIFIERS_RE = /^[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$/;
+
+/** Split at the first separator; the tail is undefined when there is none. */
+function splitOnce(text: string, separator: string): [string, string | undefined] {
+	const at = text.indexOf(separator);
+	return at === -1 ? [text, undefined] : [text.slice(0, at), text.slice(at + 1)];
+}
+
 function parseTlVersion(output: string | null): string | null {
-	if (output === null) return null;
-	const match = /^(?:tl(?:\s+version)?\s+)?v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/.exec(output);
-	if (!match) return null;
+	const version = output === null ? undefined : /^(?:tl(?:\s+version)?\s+)?v?(\S+)$/.exec(output)?.[1];
+	if (version === undefined) return null;
+
+	const [release, build] = splitOnce(version, "+");
+	const [core, prerelease] = splitOnce(release, "-");
+	if (!CORE_VERSION_RE.test(core)) return null;
+	if (build !== undefined && !IDENTIFIERS_RE.test(build)) return null;
+	if (prerelease === undefined) return version;
+	if (!IDENTIFIERS_RE.test(prerelease)) return null;
 	// Semver permits leading zeros in build metadata, but not numeric prerelease identifiers.
-	if (match[2]?.split(".").some((part) => /^0\d+$/.test(part))) return null;
-	return match[1];
+	if (prerelease.split(".").some((part) => /^0\d+$/.test(part))) return null;
+	return version;
 }
 
 /** Compare against the stable minimum, accounting for tl's Git build version format. */
 export function isTlVersionCompatible(version: string): boolean {
 	const parsed = parseTlVersion(version);
 	if (parsed === null) return false;
-	const [core, ...suffixParts] = parsed.split("+")[0].split("-");
+	const [release = ""] = parsed.split("+");
+	const [core = "", ...suffixParts] = release.split("-");
 	const suffix = suffixParts.join("-");
 	const installed = core.split(".").map(BigInt);
 	const minimum = MIN_TL_VERSION.split(".").map(BigInt);
-	for (let i = 0; i < minimum.length; i++) {
-		if (installed[i] !== minimum[i]) return installed[i] > minimum[i];
+	for (const [i, required] of minimum.entries()) {
+		const actual = installed[i] ?? 0n;
+		if (actual !== required) return actual > required;
 	}
 	// tl's Makefile stamps source builds as TAG-COMMIT_COUNT-COMMIT_HASH.
 	// These are builds at/after the release tag, not SemVer prereleases.
 	// Only recognize that exact suffix shape; rc/beta tags remain prereleases.
 	return suffix === "" || /^(?:0|[1-9]\d*)-[0-9a-f]{4,64}$/i.test(suffix);
-}
-
-function toolResultFromRun(run: TlRun): TlToolResult {
-	const lines = [`$ ${formatCommand(run.command)}`];
-	if (run.stdout.trim() !== "") lines.push(run.stdout.trimEnd());
-	if (run.stderr.trim() !== "") lines.push(`stderr:\n${run.stderr.trimEnd()}`);
-	if (run.jsonParseError) lines.push(`JSON parse warning: ${run.jsonParseError}`);
-	if (run.exitCode !== 0) lines.push(`exit code: ${run.exitCode}`);
-
-	return {
-		content: [{ type: "text", text: lines.join("\n\n") }],
-		details: {
-			command: run.command,
-			cwd: run.cwd,
-			exitCode: run.exitCode,
-			killed: run.killed,
-			stdout: run.stdout,
-			stderr: run.stderr,
-			json: run.json,
-			jsonParseError: run.jsonParseError,
-		},
-		isError: run.exitCode !== 0,
-	};
-}
-
-function toolError(command: string[], cwd: string, error: unknown): TlToolResult {
-	const message = stringifyError(error);
-	return {
-		content: [{ type: "text", text: `$ ${formatCommand(command)}\n\n${message}` }],
-		details: { command, cwd, error: message },
-		isError: true,
-	};
-}
-
-/**
- * Convenience wrapper for custom tools: run `tl`, format stdout/stderr, and
- * convert failures into a normal tool result instead of crashing the extension.
- */
-export async function runTlTool(
-	pi: ExtensionAPI,
-	ctx: Pick<ExtensionContext, "cwd" | "signal">,
-	args: string[],
-	options: RunTlOptions = {},
-): Promise<TlToolResult> {
-	try {
-		return toolResultFromRun(await runTl(pi, ctx, args, options));
-	} catch (error) {
-		return toolError(["tl", "--color", "never", ...args], ctx.cwd, error);
-	}
 }
