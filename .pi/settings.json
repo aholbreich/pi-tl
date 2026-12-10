@@ -1,5 +1,10 @@
 {
   "packages": [
-    ".."
+    "..",
+    {
+      "source": "npm:@aholbreich/pi-tl",
+      "autoload": false,
+      "extensions": ["-extensions/tl/index.ts"]
+    }
   ]
 }
