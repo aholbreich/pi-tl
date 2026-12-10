@@ -140,7 +140,9 @@ npm run test:bdd    # Cucumber features
 
 Lint uses TypeScript's type information to flag ignored promises, promises used where a boolean or void callback is expected, and `await` on non-promises. It does not format files or run the extension. The release workflow runs it before publishing.
 
-### Pull request checks
+### Push and pull request checks
+
+Every branch or tag push runs `npm test` (Node unit and integration tests) against the pushed revision, even without an open PR. This job does not publish.
 
 GitHub Actions uses Node 24 to run `npm ci`, `npm run check`, `npm run lint`, `npm run test:all`, and `npm run test:package` on every PR. The last command needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and checks that Pi loads it and registers `/tl-board`. It doesn't call a model or run `tl`. Knip also runs on PRs, initially as a non-blocking report.
 
