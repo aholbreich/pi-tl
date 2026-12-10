@@ -140,6 +140,22 @@ npm run test:bdd    # Cucumber features
 
 Lint uses TypeScript's type information to flag ignored promises, promises used where a boolean or void callback is expected, and `await` on non-promises. It does not format files or run the extension. The release workflow runs it before publishing.
 
+### Pull request checks
+
+GitHub Actions uses Node 24 to run `npm ci`, `npm run check`, `npm run lint`, `npm run test:all`, and `npm run test:package` on every PR. The last command needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and checks that Pi loads it and registers `/tl-board`. It doesn't call a model or run `tl`. Knip also runs on PRs, initially as a non-blocking report.
+
+### Finding unused code with Knip
+
+```sh
+npm run knip                             # full report; nonzero if issues found
+npm run knip -- --files                  # files unreachable from known entry points
+npm run knip -- --exports                # unused exports and exported types
+npm run knip -- --dependencies           # dependency and import-resolution issues
+npm run knip -- --trace-export runTlTool # investigate one export
+```
+
+Knip follows imports from entry points instead of executing code. `knip.json` includes Pi's manifest entry point, the legacy `extensions/tl.ts` entry point, Node tests, and Cucumber steps. An **unused export** can still be used inside its own file: the fix may be to remove `export`, not the implementation. An **unused dependency** is declared but has no detected consumer; an **unlisted dependency** is referenced without being declared. An **unresolved import** points to something Knip can't find. These are review leads, not proof that deletion is safe: for example, tests call `loadTlModule(name)` dynamically, which can hide test-only consumers. Search for the symbol and check runtime entry points before editing; rerun tests and the package smoke test afterward. No automatic fixes run in CI.
+
 Behavior specifications live in `features/`; follow the [Gherkin guidelines](docs/gherkin-guidelines.md) when changing behavior.
 
 Generate Markdown release notes from commits since the last tag:

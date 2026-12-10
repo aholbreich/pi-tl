@@ -30,6 +30,7 @@
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
     "eslint": "^10.16.0",
+    "knip": "^6.55.0",
     "tsx": "^4.22.4",
     "typebox": "*",
     "typescript": "^5.0.0",
@@ -38,6 +39,8 @@
   "scripts": {
     "check": "tsc --noEmit",
     "lint": "eslint \"extensions/**/*.ts\" --max-warnings=0",
+    "knip": "knip",
+    "test:package": "bash scripts/smoke-package.sh",
     "test": "node --test tests/*.test.mjs",
     "test:bdd": "cucumber-js",
     "test:all": "node --test tests/*.test.mjs && cucumber-js",
