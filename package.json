@@ -12,13 +12,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/aholbreich/pi"
+    "url": "https://github.com/aholbreich/pi-tl"
   },
   "pi": {
     "extensions": [
       "./extensions/tl/index.ts"
     ],
-    "image": "https://raw.githubusercontent.com/aholbreich/pi/main/docs/images/tl-board.png"
+    "image": "https://raw.githubusercontent.com/aholbreich/pi-tl/main/docs/images/tl-board.png"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

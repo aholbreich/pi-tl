@@ -50,7 +50,7 @@ Use `/tl-capture` to collect your first tasks, then `/tl-board` to browse them. 
 Clone this repository to work with local sources:
 
 ```sh
-git clone https://github.com/aholbreich/pi.git pi-tl
+git clone https://github.com/aholbreich/pi-tl.git
 cd pi-tl
 npm ci
 ```
