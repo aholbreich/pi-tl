@@ -128,7 +128,3 @@ function wrapText(text: string, firstBudget: number, contBudget: number): string
 
 	return chunks;
 }
-
-export function tasksFromJson(json: unknown): TaskSummary[] {
-	return Array.isArray(json) ? (json as TaskSummary[]) : [];
-}

@@ -38,6 +38,7 @@ interface OverlayStatusWorld {
 	cwd: string;
 	cli: CliFixture;
 	hasLedgerDir: boolean;
+	taskListOutput: string;
 	statuses: Array<{ key: string; value: string }>;
 }
 
@@ -45,6 +46,7 @@ class OverlayStatusWorld extends World {
 	cwd = "";
 	cli: CliFixture = { kind: "ok", version: "0.9.0" };
 	hasLedgerDir = true;
+	taskListOutput = "[]";
 	statuses: Array<{ key: string; value: string }> = [];
 }
 
@@ -66,6 +68,10 @@ Given("a task ledger directory exists with no tasks", function (this: OverlaySta
 	this.hasLedgerDir = true;
 });
 
+Given("the tl CLI returns an unreadable task list", function (this: OverlayStatusWorld) {
+	this.taskListOutput = "[{\"id\": \"task-";
+});
+
 When("the task ledger overlay refreshes", async function (this: OverlayStatusWorld) {
 	this.cwd = mkdtempSync(join(tmpdir(), "pi-tl-overlay-bdd-"));
 	if (this.hasLedgerDir) mkdirSync(join(this.cwd, ".tl"));
@@ -73,7 +79,7 @@ When("the task ledger overlay refreshes", async function (this: OverlayStatusWor
 
 	const overlay = new TaskLedgerOverlay({
 		exec: async (_cmd: string, args: string[]) => {
-			if (!args.includes("--version")) return { code: 0, stdout: "[]", stderr: "" };
+			if (!args.includes("--version")) return { code: 0, stdout: this.taskListOutput, stderr: "" };
 			if (this.cli.kind === "missing") throw new Error("spawn tl ENOENT");
 			return { code: 0, stdout: `tl version ${this.cli.version}`, stderr: "" };
 		},

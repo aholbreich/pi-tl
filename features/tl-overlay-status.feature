@@ -24,3 +24,9 @@ Feature: Task Ledger footer status states
     And a task ledger directory exists with no tasks
     When the task ledger overlay refreshes
     Then the footer status shows "tl 0.9.0: 0r" in "dim" color
+
+  Scenario: tl CLI returns an unreadable task list
+    Given the tl CLI reports version "0.9.0"
+    And the tl CLI returns an unreadable task list
+    When the task ledger overlay refreshes
+    Then the footer status shows "tl 0.9.0: !" in "error" color

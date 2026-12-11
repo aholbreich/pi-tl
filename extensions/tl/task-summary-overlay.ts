@@ -1,9 +1,11 @@
 import type { ExtensionAPI, ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import { getTlVersion, isTlAvailable, isTlVersionCompatible, runTl } from "./cli.js";
+import { getTlVersion, isTlAvailable, isTlVersionCompatible } from "./cli.js";
+import { listTasks } from "./ledger-queries.js";
 import { hasLedger } from "./ledger.js";
-import { renderTaskLine, tasksFromJson, type RenderedLine, type TaskSummary } from "./tasks.js";
+import { renderTaskLine, type RenderedLine, type TaskSummary } from "./tasks.js";
 
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
+const QUERY_TIMEOUT_MS = 10_000;
 const MAX_OVERLAY_LINES = 12;
 const MAX_TASKS_PER_SECTION = 3;
 const READY_ACTION_LEGEND = "Alt: i implement · r refine · p plan";
@@ -170,12 +172,13 @@ export class TaskLedgerOverlay {
 
 	private async loadSnapshot(ctx: Pick<ExtensionContext, "cwd" | "signal">): Promise<OverlaySnapshot> {
 		try {
+			const load = (...args: string[]) => listTasks(this.pi, ctx, [...args, "--json"], { timeoutMs: QUERY_TIMEOUT_MS });
 			const [ready, inProgress, blocked, pendingHuman, stale] = await Promise.all([
-				this.listTasks(ctx, ["ready", "--json"]),
-				this.listTasks(ctx, ["list", "--status", "in_progress", "--json"]),
-				this.listTasks(ctx, ["list", "--status", "blocked", "--json"]),
-				this.listTasks(ctx, ["list", "--status", "pending_human", "--json"]),
-				this.listTasks(ctx, ["stale", "--json"]),
+				load("ready"),
+				load("list", "--status", "in_progress"),
+				load("list", "--status", "blocked"),
+				load("list", "--status", "pending_human"),
+				load("stale"),
 			]);
 
 			// Deduplicate: a task with status in_progress but an expired/null claim
@@ -201,12 +204,6 @@ export class TaskLedgerOverlay {
 		} catch (error) {
 			return { ...EMPTY_SNAPSHOT, error: error instanceof Error ? error.message : String(error) };
 		}
-	}
-
-	private async listTasks(ctx: Pick<ExtensionContext, "cwd" | "signal">, args: string[]): Promise<TaskSummary[]> {
-		const run = await runTl(this.pi, ctx, args, { parseJson: true, timeoutMs: 10_000 });
-		if (run.exitCode !== 0) throw new Error(run.stderr.trim() || run.stdout.trim() || `${args[0]} failed with exit code ${run.exitCode}`);
-		return tasksFromJson(run.json);
 	}
 
 	private updateStatus(): void {
@@ -412,7 +409,6 @@ function fitStyled(theme: Theme, width: number, color: OverlayColor, prefix: str
 	const budget = Math.max(1, width - visiblePrefix.length);
 	return `${theme.fg("dim", prefix)} ${theme.fg(color, truncateText(text, budget))}`;
 }
-
 
 function truncateText(text: string, width: number): string {
 	if (width <= 0) return "";

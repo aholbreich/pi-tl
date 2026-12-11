@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { runTl } from "./cli.js";
 import { isArrowUp, isArrowDown, isEscape, isEnter } from "./keys.js";
-import { renderTaskLine, tasksFromJson, type TaskSummary, type TaskVisualColor } from "./tasks.js";
+import { listTasks, showTask } from "./ledger-queries.js";
+import { renderTaskLine, type TaskSummary, type TaskVisualColor } from "./tasks.js";
 
 const BOARD_MAX_VISIBLE_TASKS = 8;
 const BOARD_OVERLAY_WIDTH = 80;
@@ -57,10 +57,7 @@ export async function openTaskLedgerBoard(pi: ExtensionAPI, ctx: ExtensionContex
 		return undefined;
 	}
 
-	const loadDetails = async (id: string): Promise<string> => {
-		const run = await runTl(pi, ctx, ["show", id], { color: "never" });
-		return run.stdout.trim() || run.stderr.trim() || `tl show ${id} exited with ${run.exitCode}`;
-	};
+	const loadDetails = (id: string): Promise<string> => showTask(pi, ctx, id);
 
 	return ctx.ui.custom<BoardSelection | undefined>(
 		(tui, theme, _keybindings, done) => new TaskLedgerBoardComponent(tui, theme, sections, loadDetails, done),
@@ -76,23 +73,13 @@ export async function openTaskLedgerBoard(pi: ExtensionAPI, ctx: ExtensionContex
 }
 
 async function loadBoardSections(pi: ExtensionAPI, ctx: Pick<ExtensionContext, "cwd" | "signal">): Promise<BoardSection[]> {
-	const listTasks = async (args: string[]): Promise<TaskSummary[]> => {
-		const run = await runTl(pi, ctx, args, { parseJson: true });
-		if (run.exitCode !== 0) {
-			throw new Error(run.stderr.trim() || `tl ${args.join(" ")} failed (${run.exitCode})`);
-		}
-		if (run.jsonParseError || (run.json !== null && !Array.isArray(run.json))) {
-			throw new Error(`tl ${args.join(" ")} returned invalid task JSON`);
-		}
-		return tasksFromJson(run.json);
-	};
 	// The inventory is authoritative: ready/stale are overlapping derived views,
 	// not an exhaustive partition of task statuses. In particular, an open task
 	// waiting on prerequisites is neither ready nor explicitly blocked.
 	const [inventory, ready, stale] = await Promise.all([
-		listTasks(["list", "--all", "--json"]),
-		listTasks(["ready", "--json"]),
-		listTasks(["stale", "--json"]),
+		listTasks(pi, ctx, ["list", "--all", "--json"]),
+		listTasks(pi, ctx, ["ready", "--json"]),
+		listTasks(pi, ctx, ["stale", "--json"]),
 	]);
 	const readyIds = new Set(ready.map((task) => task.id));
 	const staleIds = new Set(stale.map((task) => task.id));
