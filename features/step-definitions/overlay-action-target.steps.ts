@@ -1,8 +1,8 @@
 import { Given, When, Then, type DataTable } from "@cucumber/cucumber";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
-import { renderOverlayLines } from "../../extensions/tl/task-summary-overlay.js";
-import { renderTaskLine } from "../../extensions/tl/tasks.js";
+import { renderOverlayLines } from "../../src/task-summary-overlay.js";
+import { renderTaskLine } from "../../src/tasks.js";
 
 type Snapshot = Parameters<typeof renderOverlayLines>[0];
 interface ActionWorld {

@@ -1,7 +1,7 @@
 import { Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { openTaskLedgerBoard, type TaskLedgerBoardComponent } from "../../extensions/tl/board.js";
+import { openTaskLedgerBoard, type TaskLedgerBoardComponent } from "../../src/board.js";
 
 const WIDTH = 80;
 const LONG_TITLE = "Improve task dependency visibility and explain blocked prerequisites so developers can inspect waiting work and coordinate safe implementation without opening every task detail";

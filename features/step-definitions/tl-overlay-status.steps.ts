@@ -23,7 +23,7 @@ function loadJiti() {
 
 const { createJiti } = loadJiti();
 const jiti = createJiti(join(process.cwd(), "tests/extension.test.mjs"));
-const { TaskLedgerOverlay } = jiti("../extensions/tl/task-summary-overlay.ts");
+const { TaskLedgerOverlay } = jiti("../src/task-summary-overlay.ts");
 
 // Tag colors so the Then step can assert the exact colored status string.
 const theme = {

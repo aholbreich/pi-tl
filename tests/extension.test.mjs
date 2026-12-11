@@ -9,7 +9,7 @@ import { join } from "node:path";
 function loadExtension() {
 	const { createJiti } = loadJiti();
 	const jiti = createJiti(join(process.cwd(), "tests/extension.test.mjs"));
-	return jiti("../extensions/tl/index.ts").default;
+	return jiti("../src/index.ts").default;
 }
 
 function loadTlTasks() { return loadTlModule("tasks.ts"); }

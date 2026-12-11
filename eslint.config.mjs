@@ -3,7 +3,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([{
-	files: ["extensions/**/*.ts"],
+	files: ["src/**/*.ts"],
 	extends: [tseslint.configs.base, sonarjs.configs.recommended],
 	languageOptions: {
 		parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
@@ -16,6 +16,6 @@ export default defineConfig([{
 	},
 }, {
 	// Terminal key sequences are made of control characters.
-	files: ["extensions/tl/keys.ts"],
+	files: ["src/keys.ts"],
 	rules: { "sonarjs/no-control-regex": "off" },
 }]);

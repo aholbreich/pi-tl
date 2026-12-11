@@ -28,12 +28,12 @@ export function loadJiti() {
 }
 
 /**
- * Load a TypeScript module from extensions/tl/ via jiti.
+ * Load a TypeScript module from src/ via jiti.
  *
- * @param name  Module name relative to extensions/tl/, e.g. "keys.ts"
+ * @param name  Module name relative to src/, e.g. "keys.ts"
  */
 export function loadTlModule(name) {
 	const { createJiti } = loadJiti();
 	const jiti = createJiti(join(process.cwd(), "tests/extension.test.mjs"));
-	return jiti(`../extensions/tl/${name}`);
+	return jiti(`../src/${name}`);
 }

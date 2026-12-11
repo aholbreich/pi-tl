@@ -135,7 +135,7 @@ npm run check         # static checks: typecheck, lint, arch, knip
 npm run verify        # full gate as in CI: check, all tests, package smoke test
 
 npm run typecheck     # TypeScript only
-npm run lint          # type-aware ESLint checks for extensions/**/*.ts
+npm run lint          # type-aware ESLint checks for src/**/*.ts
 npm test              # unit/integration tests via node:test
 npm run test:bdd      # Cucumber features
 npm run test:all      # node:test followed by Cucumber
@@ -154,7 +154,7 @@ CodeQL scans pull requests and `main` for security problems. Dependabot proposes
 
 ### Checking import boundaries with dependency-cruiser
 
-Run `npm run arch` locally. It scans `extensions/` without running Pi and fails `npm run check` if any forbidden import is found. To see the graph rather than the verdict, run `npm run --silent arch -- --output-type dot > /tmp/pi-tl.dot` (optionally render with Graphviz: `dot -Tsvg /tmp/pi-tl.dot -o /tmp/pi-tl.svg`).
+Run `npm run arch` locally. It scans `src/` without running Pi and fails `npm run check` if any forbidden import is found. To see the graph rather than the verdict, run `npm run --silent arch -- --output-type dot > /tmp/pi-tl.dot` (optionally render with Graphviz: `dot -Tsvg /tmp/pi-tl.dot -o /tmp/pi-tl.svg`).
 
 `.dependency-cruiser.cjs` defines rules as `from` (importer) and `to` (imported module) pairs:
 
@@ -175,7 +175,7 @@ npm run knip -- --dependencies           # dependency and import-resolution issu
 npm run knip -- --trace-export runTl     # investigate one export
 ```
 
-Knip follows imports from entry points instead of executing code. `knip.json` includes Pi's manifest entry point, the legacy `extensions/tl.ts` entry point, Node tests, and Cucumber steps. An **unused export** can still be used inside its own file: the fix may be to remove `export`, not the implementation. An **unused dependency** is declared but has no detected consumer; an **unlisted dependency** is referenced without being declared. An **unresolved import** points to something Knip can't find. These are review leads, not proof that deletion is safe. Tests call `loadTlModule(name)` dynamically, so Knip cannot see exports used only by tests: mark those with a `@testonly` JSDoc tag. Search for the symbol and check runtime entry points before editing; rerun tests and the package smoke test afterward. No automatic fixes run in CI.
+Knip follows imports from entry points instead of executing code. `knip.json` includes Pi's manifest entry point, Node tests, and Cucumber steps. An **unused export** can still be used inside its own file: the fix may be to remove `export`, not the implementation. An **unused dependency** is declared but has no detected consumer; an **unlisted dependency** is referenced without being declared. An **unresolved import** points to something Knip can't find. These are review leads, not proof that deletion is safe. Tests call `loadTlModule(name)` dynamically, so Knip cannot see exports used only by tests: mark those with a `@testonly` JSDoc tag. Search for the symbol and check runtime entry points before editing; rerun tests and the package smoke test afterward. No automatic fixes run in CI.
 
 Behavior specifications live in `features/`; follow the [Gherkin guidelines](docs/gherkin-guidelines.md) when changing behavior.
 

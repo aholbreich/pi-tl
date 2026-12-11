@@ -4,7 +4,7 @@
     {
       "source": "npm:@aholbreich/pi-tl",
       "autoload": false,
-      "extensions": ["-extensions/tl/index.ts"]
+      "extensions": ["-extensions/tl/index.ts", "-src/index.ts"]
     }
   ]
 }

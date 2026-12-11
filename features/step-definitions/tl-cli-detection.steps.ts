@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as cli from "../../extensions/tl/cli.js";
-import { TaskLedgerOverlay } from "../../extensions/tl/task-summary-overlay.js";
+import * as cli from "../../src/cli.js";
+import { TaskLedgerOverlay } from "../../src/task-summary-overlay.js";
 
 // Add scenario-local state without replacing the board suite's World constructor.
 interface CliWorld {
