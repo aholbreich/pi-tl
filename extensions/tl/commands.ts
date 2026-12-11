@@ -1,13 +1,12 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { openTaskLedgerBoard, type BoardSelection } from "./board.js";
+import { openTaskLedgerBoard } from "./board.js";
+import type { LifecycleAction } from "./board-state.js";
 import { getTlVersion, isTlAvailable, isTlVersionCompatible, MIN_TL_VERSION, runTl } from "./cli.js";
 import { hasLedger } from "./ledger.js";
-import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, workflowActionForBoardSelection } from "./prompts.js";
+import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, type WorkflowAction } from "./prompts.js";
 
 const TL_BOARD_SHORTCUT = "alt+l";
 const TL_INSTALL_GUIDE = "https://github.com/aholbreich/tl#installation-options";
-
-type LifecycleAction = "cancel" | "remove";
 
 const LIFECYCLE_ACTIONS = {
 	cancel: {
@@ -141,7 +140,7 @@ async function openBoardAndHandleSelection(pi: ExtensionAPI, ctx: ExtensionConte
 		}
 
 		// Workflow action (implement, refine, review, plan)
-		await handleBoardSelection(pi, ctx, selection);
+		requestWorkflow(pi, ctx, selection.action, selection.id);
 		return;
 	}
 }
@@ -169,9 +168,7 @@ async function confirmAndRunLifecycleAction(
 	ctx.ui.notify(`${text.pastTense} ${id}.`, "info");
 }
 
-async function handleBoardSelection(pi: ExtensionAPI, ctx: ExtensionContext, selection: BoardSelection): Promise<void> {
-	const promptAction = workflowActionForBoardSelection(selection.action);
-	pi.sendUserMessage(buildTaskWorkflowPrompt(selection.id, promptAction), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-	ctx.ui.notify(`Sent ${selection.action} request for ${selection.id} to the agent.`, "info");
+function requestWorkflow(pi: ExtensionAPI, ctx: ExtensionContext, action: WorkflowAction, id: string): void {
+	pi.sendUserMessage(buildTaskWorkflowPrompt(id, action), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+	ctx.ui.notify(`Sent ${action} request for ${id} to the agent.`, "info");
 }
-

@@ -1,3 +1,8 @@
+import { wrapText } from "./text.js";
+
+/** Split a long word rather than leave more than this many columns empty. */
+const TITLE_BREAK_LOOKBACK = 20;
+
 export type TaskSummary = {
 	id?: unknown;
 	title?: unknown;
@@ -88,43 +93,11 @@ export function renderTaskLine(theme: TaskLineTheme, options: RenderTaskLineOpti
 	}
 
 	// Title wraps — split into chunks, drop tags.
-	const firstBudget = Math.max(1, options.width - usedWithoutTitle);
-	const contBudget = Math.max(1, options.width - usedWithoutTitle);
-	const chunks = wrapText(title, firstBudget, contBudget);
+	const chunks = wrapText(title, Math.max(1, options.width - usedWithoutTitle), TITLE_BREAK_LOOKBACK);
 
 	return chunks.map((chunk, i) =>
 		i === 0
 			? { text: firstPrefix + style(options.primaryColor, chunk), visibleLength: usedWithoutTitle + chunk.length }
 			: { text: contIndentStyled + style(options.primaryColor, chunk), visibleLength: usedWithoutTitle + chunk.length },
 	);
-}
-
-/** Split text at word boundaries into chunks that fit the given budgets. */
-function wrapText(text: string, firstBudget: number, contBudget: number): string[] {
-	const chunks: string[] = [];
-	let remaining = text;
-	let isFirst = true;
-
-	while (remaining.length > 0) {
-		const budget = isFirst ? firstBudget : contBudget;
-		if (remaining.length <= budget) {
-			chunks.push(remaining);
-			break;
-		}
-
-		// Prefer breaking at a word boundary (space) within the budget.
-		let breakAt = budget;
-		for (let i = budget; i > Math.max(0, budget - 20); i--) {
-			if (remaining[i] === " ") {
-				breakAt = i;
-				break;
-			}
-		}
-
-		chunks.push(remaining.slice(0, breakAt).trimEnd());
-		remaining = remaining.slice(breakAt).trimStart();
-		isFirst = false;
-	}
-
-	return chunks;
 }

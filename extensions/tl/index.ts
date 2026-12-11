@@ -67,7 +67,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 				ctx.ui.notify(claim.stderr.trim() || claim.stdout.trim() || `Failed to claim ${id}.`, "error");
 				return;
 			}
-			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "Start implementation"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "implement"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 			ctx.ui.notify(`Claimed ${id} and sent implement request to the agent.`, "info");
 			await overlay.refresh(ctx);
 		},
@@ -81,7 +81,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 				ctx.ui.notify("No ready task available for Alt+r.", "info");
 				return;
 			}
-			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "Refine task"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "refine"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 			ctx.ui.notify(`Sent refine request for ${id} to the agent.`, "info");
 		},
 	});
@@ -94,7 +94,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 				ctx.ui.notify("No ready task available for Alt+p.", "info");
 				return;
 			}
-			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "Plan only"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "plan"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 			ctx.ui.notify(`Sent plan request for ${id} to the agent.`, "info");
 		},
 	});

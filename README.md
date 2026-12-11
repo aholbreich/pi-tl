@@ -159,7 +159,9 @@ Run `npm run arch` locally. It scans `extensions/` without running Pi and fails 
 `.dependency-cruiser.cjs` defines rules as `from` (importer) and `to` (imported module) pairs:
 
 - Extension modules must not form import cycles, even through intermediate files.
-- The pure helpers `args.ts`, `keys.ts`, and `tasks.ts` may import one another, but not UI, Pi, Node, or other modules. If adding a new pure helper, review and extend the allowlist in both patterns.
+- Pure logic (`args.ts`, `board-sections.ts`, `board-state.ts`, `keys.ts`, `prompts.ts`, `tasks.ts`, `text.ts`) may import one another, but not UI, Pi, Node, or other modules. Add new pure modules to the `PURE` pattern.
+- Ledger access (`cli.ts`, `ledger.ts`, `ledger-queries.ts`) must not import UI modules.
+- `board-view.ts` only renders: `board.ts` loads the data and `board-state.ts` handles keys, selection and scrolling.
 - Extension code must not import Node’s `child_process` directly. Use `cli.ts` for CLI execution. This checks imports, not method calls: it cannot detect someone calling `pi.exec()` elsewhere.
 - Imports must resolve. The configuration reads `tsconfig.json`, maps `.js` specifiers back to `.ts` sources, and includes type-only imports. External dependencies are resolved but their internals are not traversed.
 

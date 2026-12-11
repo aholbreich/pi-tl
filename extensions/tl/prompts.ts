@@ -1,16 +1,8 @@
-import type { BoardSelection } from "./board.js";
+/** What the user can ask the agent to do with a task. */
+export type WorkflowAction = "implement" | "refine" | "review" | "plan";
 
-export type TaskWorkflowAction = "Start implementation" | "Refine task" | "Review task" | "Plan only";
-
-export function workflowActionForBoardSelection(action: BoardSelection["action"]): TaskWorkflowAction {
-	if (action === "implement") return "Start implementation";
-	if (action === "refine") return "Refine task";
-	if (action === "review") return "Review task";
-	return "Plan only";
-}
-
-export function buildTaskWorkflowPrompt(id: string, action: TaskWorkflowAction): string {
-	if (action === "Start implementation") {
+export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction): string {
+	if (action === "implement") {
 		return `Implement task ${id}.
 
 Workflow:
@@ -23,13 +15,13 @@ Workflow:
 7. Close with tl close ${id} only when done and verified; otherwise use tl block, tl pending, tl cancel, or tl release as appropriate.`;
 	}
 
-	if (action === "Refine task") {
+	if (action === "refine") {
 		return `Refine task ${id}.
 
 Review tl show ${id} and tl history ${id}. Improve title/body/priority/type/tags if useful. Present proposed refinements first if anything is ambiguous; then use tl refine for accepted changes. Do not edit repository files for this action.`;
 	}
 
-	if (action === "Review task") {
+	if (action === "review") {
 		return `Review task ${id} for completeness and readiness.
 
 Inspect tl show ${id} and tl history ${id}. Look for missing acceptance criteria, blockers, duplicates, unclear scope, or stale context. Summarize findings and recommended next steps. Do not edit files or change the task unless asked.`;

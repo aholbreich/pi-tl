@@ -3,6 +3,7 @@ import { getTlVersion, isTlAvailable, isTlVersionCompatible } from "./cli.js";
 import { listTasks } from "./ledger-queries.js";
 import { hasLedger } from "./ledger.js";
 import { renderTaskLine, type RenderedLine, type TaskSummary } from "./tasks.js";
+import { truncateText } from "./text.js";
 
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
 const QUERY_TIMEOUT_MS = 10_000;
@@ -408,11 +409,4 @@ function fitStyled(theme: Theme, width: number, color: OverlayColor, prefix: str
 	const visiblePrefix = `${prefix} `;
 	const budget = Math.max(1, width - visiblePrefix.length);
 	return `${theme.fg("dim", prefix)} ${theme.fg(color, truncateText(text, budget))}`;
-}
-
-function truncateText(text: string, width: number): string {
-	if (width <= 0) return "";
-	if (text.length <= width) return text;
-	if (width === 1) return "…";
-	return `${text.slice(0, width - 1)}…`;
 }

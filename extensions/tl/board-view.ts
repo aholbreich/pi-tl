@@ -1,0 +1,190 @@
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { sectionColor, type BoardSection } from "./board-sections.js";
+import type { BoardState } from "./board-state.js";
+import { renderTaskLine, type RenderedLine, type TaskVisualColor } from "./tasks.js";
+import { truncateText } from "./text.js";
+
+/** Border and padding on both sides of a panel line: "│ " and " │". */
+export const PANEL_CHROME_WIDTH = 4;
+
+const SEPARATOR = " · ";
+
+type KeyHint = { k: string; d: string };
+type Segment = { text: string; color: TaskVisualColor };
+
+/** Draw the board panel. Reads the state and never changes it. */
+export function renderBoard(state: BoardState, theme: Theme, width: number): string[] {
+	const panel = new Panel(theme, width);
+	const title = state.selected ? `Task Ledger Board - ${state.selected.id}` : "Task Ledger Board";
+	return [
+		panel.borderTop(title),
+		panel.empty(),
+		summaryLine(panel, theme, state.sections),
+		panel.empty(),
+		panel.separator(),
+		...(state.isShowingDetails ? detailsLines(panel, theme, state) : listLines(panel, theme, state)),
+		panel.separator(),
+		panel.empty(),
+		...keyHintLines(panel, theme, keyHints(state)),
+		panel.borderBottom(),
+	];
+}
+
+/** Frame primitives shared by all parts of the board. */
+class Panel {
+	readonly innerWidth: number;
+
+	constructor(private readonly theme: Theme, private readonly width: number) {
+		this.innerWidth = Math.max(0, width - PANEL_CHROME_WIDTH);
+	}
+
+	/** Plain text in one color, shortened to fit. */
+	text(text: string, color: TaskVisualColor): string {
+		const fitted = truncateText(text, this.innerWidth);
+		return this.styled({ text: this.theme.fg(color, fitted), visibleLength: fitted.length });
+	}
+
+	/** Already styled text; the visible length excludes color codes. */
+	styled({ text, visibleLength }: RenderedLine): string {
+		const border = this.theme.fg("text", "│");
+		const padding = " ".repeat(Math.max(0, this.innerWidth - visibleLength));
+		return this.background(`${border} ${text}${padding} ${border}`);
+	}
+
+	empty(): string {
+		const border = this.theme.fg("text", "│");
+		return this.background(border + " ".repeat(this.betweenBorders()) + border);
+	}
+
+	separator(): string {
+		return this.styled({ text: this.theme.fg("borderMuted", "─".repeat(this.innerWidth)), visibleLength: this.innerWidth });
+	}
+
+	borderTop(title: string): string {
+		const titleText = truncateText(` ${title} `, this.betweenBorders());
+		const ruleLength = Math.max(0, this.betweenBorders() - titleText.length);
+		const leftLength = Math.floor(ruleLength / 2);
+		const left = this.theme.fg("text", "╭" + "─".repeat(leftLength));
+		const right = this.theme.fg("text", "─".repeat(ruleLength - leftLength) + "╮");
+		return this.background(left + this.theme.fg("text", this.theme.bold(titleText)) + right);
+	}
+
+	borderBottom(): string {
+		return this.background(this.theme.fg("text", `╰${"─".repeat(this.betweenBorders())}╯`));
+	}
+
+	private betweenBorders(): number {
+		return Math.max(0, this.width - 2);
+	}
+
+	private background(text: string): string {
+		return this.theme.bg("customMessageBg", text);
+	}
+}
+
+function listLines(panel: Panel, theme: Theme, state: BoardState): string[] {
+	const { items, offset, total } = state.visibleEntries();
+	const lines = items.flatMap((entry) => {
+		const isSelected = entry.id === state.selected?.id;
+		return renderTaskLine(theme, {
+			prefix: isSelected ? "▸ " : "· ",
+			prefixColor: isSelected ? "accent" : "dim",
+			sectionIcon: entry.icon,
+			task: entry.task,
+			primaryColor: isSelected ? "accent" : sectionColor(entry.section),
+			width: panel.innerWidth,
+			selected: isSelected,
+		}).map((row) => panel.styled(row));
+	});
+	if (total > items.length) {
+		lines.push(panel.text(`Showing ${offset + 1}-${offset + items.length} of ${total}`, "dim"));
+	}
+	return lines;
+}
+
+function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
+	const { items, offset, total } = state.visibleDetails();
+	const bodyColor = state.isLoadingDetails ? "warning" : "text";
+	const heading = state.selected
+		? renderTaskLine(theme, {
+				sectionIcon: state.selected.icon,
+				task: state.selected.task,
+				primaryColor: "accent",
+				width: panel.innerWidth,
+				selected: true,
+			})
+		: [];
+	const lines = [
+		...heading.map((row) => panel.styled(row)),
+		...items.map((line) => panel.text(line, bodyColor)),
+	];
+	if (total > items.length) {
+		lines.push(panel.text(`Showing ${offset + 1}-${offset + items.length} of ${total} lines`, "dim"));
+	}
+	return lines;
+}
+
+function keyHints(state: BoardState): KeyHint[][] {
+	if (state.isShowingDetails) {
+		return [
+			[{ k: "esc/b", d: "back" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }, { k: "i", d: "impl" }],
+			[{ k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }],
+		];
+	}
+	const toggleHint = state.isShowingAll ? "focused" : "show all";
+	return [
+		[{ k: "esc", d: "close" }, { k: "↑/↓", d: "nav" }, { k: "enter", d: "detail" }, { k: "a", d: toggleHint }],
+		[{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }],
+	];
+}
+
+function keyHintLines(panel: Panel, theme: Theme, rows: KeyHint[][]): string[] {
+	const columns = rows[0]?.length ?? 1;
+	const widestCell = Math.max(...rows.flat().map(({ k, d }) => k.length + 1 + d.length));
+
+	// If content doesn't fit in columns, render each row as a plain dim line.
+	if (widestCell * columns > Math.max(1, panel.innerWidth)) {
+		return rows.map((row) => panel.text(row.map(({ k, d }) => `${k} ${d}`).join("  "), "dim"));
+	}
+
+	const columnWidth = Math.floor(panel.innerWidth / columns);
+	return rows.map((row) => {
+		const cells = row.map(({ k, d }) => {
+			const padding = " ".repeat(Math.max(0, columnWidth - (k.length + 1 + d.length)));
+			return theme.fg("accent", k) + theme.fg("dim", ` ${d}`) + padding;
+		});
+		return panel.styled({ text: cells.join(""), visibleLength: row.length * columnWidth });
+	});
+}
+
+/** One-line count per section. */
+function summaryLine(panel: Panel, theme: Theme, sections: BoardSection[]): string {
+	if (sections.length === 0) return panel.text("No visible tasks", "dim");
+
+	const segments = sections.map((section): Segment => ({
+		text: `${section.icon} ${section.label} ${section.tasks.filter((task) => typeof task.id === "string").length}`,
+		color: sectionColor(section.label),
+	}));
+	if (segmentsLength(segments) <= panel.innerWidth) return panel.styled(joinSegments(theme, segments));
+
+	// Overflow: keep the leading sections that fit plus the trailing
+	// Done/Cancelled pair, marking the elided middle with a dim ellipsis.
+	const tail: Segment[] = [{ text: "…", color: "dim" }, ...segments.slice(-2)];
+	const headBudget = panel.innerWidth - segmentsLength(tail) - SEPARATOR.length;
+	if (headBudget < 0) return panel.text(segments.map((segment) => segment.text).join(SEPARATOR), "dim");
+
+	const head = segments.slice(0, -2);
+	while (segmentsLength(head) > headBudget) head.pop();
+	return panel.styled(joinSegments(theme, [...head, ...tail]));
+}
+
+function segmentsLength(segments: Segment[]): number {
+	return segments.map((segment) => segment.text).join(SEPARATOR).length;
+}
+
+function joinSegments(theme: Theme, segments: Segment[]): RenderedLine {
+	return {
+		text: segments.map((segment) => theme.fg(segment.color, segment.text)).join(theme.fg("dim", SEPARATOR)),
+		visibleLength: segmentsLength(segments),
+	};
+}
