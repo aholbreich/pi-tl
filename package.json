@@ -35,7 +35,7 @@
     "knip": "^6.55.0",
     "tsx": "^4.22.4",
     "typebox": "*",
-    "typescript": "^5.0.0",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0"
   },
   "scripts": {
