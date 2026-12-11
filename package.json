@@ -1,6 +1,6 @@
 {
   "name": "@aholbreich/pi-tl",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Pi extension for the tl (task-ledger) CLI.",
   "type": "module",
   "keywords": [
