@@ -44,3 +44,37 @@ Feature: Task changes from Pi
     Given the cancelled task "task-legacy" exists
     When the developer declines removing "task-legacy"
     Then the task "task-legacy" still exists
+
+  Scenario: Implementing a task from the board claims it for this agent session
+    Given the ready task "task-login" exists
+    When the developer asks the agent to implement "task-login" from the board
+    Then the task "task-login" is in progress and claimed by "pi:session-7f3a"
+    And the agent is asked to implement "task-login" that Pi already claimed
+
+  Scenario: The developer answers a pending question from the board
+    Given the task "task-login" is waiting for the answer to "Which SSO provider?"
+    When the developer answers "Use Keycloak" for "task-login" on the board
+    Then the task "task-login" is open again
+    And the task "task-login" has the note "Use Keycloak" by "human"
+
+  Scenario: The developer closes a task from the board after confirming
+    Given the ready task "task-login" exists
+    When the developer closes "task-login" on the board
+    Then the developer confirmed closing "task-login"
+    And the task "task-login" is done
+
+  Scenario: The developer raises a task's priority from the board
+    Given the ready task "task-login" exists
+    When the developer sets the priority of "task-login" to "high" on the board
+    Then the task "task-login" has priority "high"
+
+  Scenario: The developer adds a note from the board
+    Given the ready task "task-login" exists
+    When the developer adds the note "Discussed with the security team" to "task-login" on the board
+    Then the task "task-login" has the note "Discussed with the security team" by "human"
+
+  Scenario: Task details on the board include the history
+    Given the ready task "task-login" exists
+    And "task-login" has a recorded "created" event
+    When the developer opens the details of "task-login" on the board
+    Then the details show the "created" event of "task-login"

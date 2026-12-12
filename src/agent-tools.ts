@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
-import { agentActor, formatTask, type LedgerEvent, type LedgerService, type Priority as TaskPriority, type StepReport, type Task, type WriteStep } from "./ledger-service.js";
+import { agentActor, formatHistory, formatTask, type LedgerService, type Priority as TaskPriority, type StepReport, type Task, type WriteStep } from "./ledger-service.js";
 import { ledgerErrorMessage } from "./ledger-feedback.js";
 import { Priority } from "./schemas.js";
 
@@ -118,8 +118,7 @@ export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
 					task: await sdk.readTask(params.id),
 					events: params.history ? await sdk.history(params.id) : [],
 				}));
-				const history = events.map(eventLine);
-				const text = params.history ? `${formatTask(task)}\n\n## History\n\n${history.join("\n") || "none"}` : formatTask(task);
+								const text = params.history ? `${formatTask(task)}\n\n${formatHistory(events)}` : formatTask(task);
 				return result(text, { id: task.id, status: task.status });
 			});
 		},
@@ -227,12 +226,6 @@ export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
 			return result(reportText(id, report), { id, ...report }, Boolean(report.failed));
 		},
 	});
-}
-
-function eventLine(event: LedgerEvent): string {
-	const by = event.actor ? " by " + event.actor : "";
-	const value = event.value ? ": " + event.value : "";
-	return `- ${event.time} ${event.event}${by}${value}`;
 }
 
 function transition(id: string, status: UpdateStatus, actor: string, reason: string): WriteStep["run"] {

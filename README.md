@@ -98,14 +98,15 @@ The dim `↳ Alt: i implement · r refine · p plan` legend is nested beneath th
 | Key | Action |
 | --- | --- |
 | `↑`/`↓` or `k`/`j` | Move through the list, or scroll the task details |
-| `Enter` or `d` | Open selected task details |
+| `Enter` or `d` | Open selected task details, including its history |
 | `Esc` or `q` | Return from details to the list; close from the list |
 | `b` | Return from details to the list |
 | `a` | Toggle Focused/All in the list |
 | `i` / `r` / `v` / `p` | Ask the agent to implement / refine / review / plan the selected task |
+| `e` | In details only: edit the task — answer a pending question, add a note, change priority, close (after confirmation), block, unblock or release |
 | `c` / `x` | In details only: cancel / remove after confirmation and a reason prompt; only cancelled tasks can be removed |
 
-Cancel and remove are recorded with the actor `human`. Removal follows the ledger format: cancel a task first, then remove it; its history is kept, and a task that others depend on cannot be removed. The board reopens after cancel/remove. Workflow actions close the board and send a request to the agent (queued as a follow-up if it is busy).
+Edits, cancel and remove are recorded with the actor `human`; the board reopens afterwards. `i` claims the task for this Pi session before asking the agent, like `Alt+I`; if the claim is rejected the board stays open. Removal follows the ledger format: cancel a task first, then remove it; its history is kept, and a task that others depend on cannot be removed. The board reopens after cancel/remove. Workflow actions close the board and send a request to the agent (queued as a follow-up if it is busy).
 
 The board's **Waiting** (`◌`) section keeps open tasks that are not ready
 (including tasks waiting on prerequisites) visible in both views. This is

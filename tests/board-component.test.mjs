@@ -503,6 +503,28 @@ test("\"x\" in details dispatches remove action via done", async () => {
 	assert.deepEqual(selection, { action: "remove", id: "t1" });
 });
 
+test("\"e\" in details dispatches edit action via done", async () => {
+	let selection;
+	const c = createComponent({
+		sections: [section("Ready", "○", ["t1"])],
+		done: (r) => { selection = r; },
+	});
+	c.handleInput("\r");
+	await setImmediate();
+	c.handleInput("e");
+	assert.deepEqual(selection, { action: "edit", id: "t1" });
+});
+
+test("\"e\" in the list does not dispatch an edit", () => {
+	let selection;
+	const c = createComponent({
+		sections: [section("Ready", "○", ["t1"])],
+		done: (r) => { selection = r; },
+	});
+	c.handleInput("e");
+	assert.equal(selection, undefined);
+});
+
 test("\"c\" and \"x\" have no effect in list mode", () => {
 	let selection;
 	const c = createComponent({

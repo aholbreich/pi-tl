@@ -2,6 +2,8 @@ import { After, Given, Then, When } from "@cucumber/cucumber";
 import { openLedger } from "@aholbreich/tl-sdk";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
 import taskLedgerExtension from "../../src/index.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
@@ -16,7 +18,8 @@ const theme = {
 
 type Handler = (event: unknown, ctx: ExtensionContext) => Promise<void>;
 type Notification = { message: string; level: string };
-type BoardSelection = { action: "cancel" | "remove"; id: string } | undefined;
+type BoardSelection = { action: "cancel" | "remove" | "edit" | "implement"; id: string } | undefined;
+type BoardFactory = (tui: { requestRender(): void }, theme: unknown, keys: unknown, done: (result: unknown) => void) => { render(width: number): string[]; handleInput(data: string): void };
 type WidgetFactory = (tui: { requestRender(): void }, theme: typeof theme) => { render(width: number): string[] };
 
 interface ActionsWorld {
@@ -33,11 +36,12 @@ interface ActionsWorld {
 		sentMessages: string[];
 		cliCalls: string[];
 		widget: WidgetFactory | undefined;
-		decision: { confirm: boolean; reason: string };
+		decision: { confirm: boolean; reason: string; choices: string[] };
+		details: string;
 	};
 }
 
-async function setUp(world: ActionsWorld, task: { id: string; status?: string }) {
+async function setUp(world: ActionsWorld, task: { id: string; status?: string; question?: string }) {
 	const fixture = await createLedgerFixture([{ ...task, title: `${task.id} title` }]);
 	const state: ActionsWorld["ledgerActions"] = {
 		cleanup: fixture.cleanup,
@@ -52,7 +56,8 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string })
 		sentMessages: [],
 		cliCalls: [],
 		widget: undefined,
-		decision: { confirm: true, reason: "" },
+		decision: { confirm: true, reason: "", choices: [] },
+		details: "",
 	};
 	const pi = {
 		on: (event: string, handler: Handler) => { if (event === "session_start") state.sessionStart = handler; },
@@ -82,6 +87,11 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string })
 				return state.decision.confirm;
 			},
 			input: async () => state.decision.reason,
+			// Each select answers with the next scripted choice; menus list the edits on offer.
+			select: async (_title: string, options: string[]) => {
+				const wanted = state.decision.choices.shift();
+				return options.find((option) => wanted !== undefined && option.startsWith(wanted));
+			},
 		},
 	} as unknown as ExtensionContext;
 	world.ledgerActions = state;
@@ -117,6 +127,16 @@ Given("the cancelled task {string} exists", async function (this: ActionsWorld, 
 	await setUp(this, { id, status: "cancelled" });
 });
 
+Given("the task {string} is waiting for the answer to {string}", async function (this: ActionsWorld, id: string, question: string) {
+	await setUp(this, { id, status: "pending_human", question });
+});
+
+Given("{string} has a recorded {string} event", function (this: ActionsWorld, id: string, event: string) {
+	// Fixture task files carry no history, so record the event a real ledger would hold.
+	const record = { time: "2025-01-01T00:00:00Z", event, task_id: id, actor: "test-suite" };
+	appendFileSync(join(actions(this).cwd, ".tl", "events.jsonl"), JSON.stringify(record) + "\n");
+});
+
 Given("the tl CLI is unavailable", function (this: ActionsWorld) {
 	assert.deepEqual(actions(this).cliCalls, [], "the unavailable CLI is installed before any action");
 });
@@ -130,6 +150,47 @@ When("the developer asks the agent to implement the top ready task", async funct
 	const state = actions(this);
 	if (!state.started) await showSummary(this);
 	await state.shortcuts.get("alt+i")!.handler(state.ctx);
+});
+
+When("the developer asks the agent to implement {string} from the board", async function (this: ActionsWorld, id: string) {
+	await chooseOnBoard(this, { action: "implement", id });
+});
+
+async function editOnBoard(world: ActionsWorld, id: string, decision: Partial<ActionsWorld["ledgerActions"]["decision"]>) {
+	actions(world).decision = { confirm: true, reason: "", choices: [], ...decision };
+	await chooseOnBoard(world, { action: "edit", id });
+}
+
+When("the developer answers {string} for {string} on the board", async function (this: ActionsWorld, answer: string, id: string) {
+	await editOnBoard(this, id, { choices: ["Answer"], reason: answer });
+});
+
+When("the developer closes {string} on the board", async function (this: ActionsWorld, id: string) {
+	await editOnBoard(this, id, { choices: ["Close as done"] });
+});
+
+When("the developer sets the priority of {string} to {string} on the board", async function (this: ActionsWorld, id: string, priority: string) {
+	await editOnBoard(this, id, { choices: ["Change priority", priority] });
+});
+
+When("the developer adds the note {string} to {string} on the board", async function (this: ActionsWorld, note: string, id: string) {
+	await editOnBoard(this, id, { choices: ["Add note"], reason: note });
+});
+
+When("the developer opens the details of {string} on the board", async function (this: ActionsWorld, id: string) {
+	const state = actions(this);
+	(state.ctx.ui as unknown as { custom: (factory: BoardFactory) => Promise<undefined> }).custom = async (factory) => {
+		const board = factory({ requestRender() {} }, theme, {}, () => {});
+		board.handleInput("\r");
+		for (let attempt = 0; attempt < 50; attempt++) {
+			state.details = board.render(100).join("\n");
+			if (!state.details.includes("Loading task details")) break;
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		return undefined;
+	};
+	await state.commands.get("tl-board")!.handler("", state.ctx);
+	assert.ok(state.details.includes(id));
 });
 
 When("the developer cancels {string} with the reason {string}", async function (this: ActionsWorld, id: string, reason: string) {
@@ -216,6 +277,38 @@ Then("the ledger history records {string} removed by {string} with the reason {s
 	const removal = events.find((event) => event.event === "removed");
 	assert.equal(removal?.actor, actor);
 	assert.ok(removal?.value?.includes(reason));
+});
+
+Then("the task {string} is open again", async function (this: ActionsWorld, id: string) {
+	const task = await readTask(this, id);
+	assert.equal(task.status, "open");
+	assert.equal(task.pending, undefined);
+});
+
+Then("the task {string} has the note {string} by {string}", async function (this: ActionsWorld, id: string, note: string, actor: string) {
+	const task = await readTask(this, id);
+	assert.ok(task.notes.some((entry) => entry.actor === actor && entry.message === note), JSON.stringify(task.notes));
+});
+
+Then("the developer confirmed closing {string}", function (this: ActionsWorld, id: string) {
+	const { confirmations } = actions(this);
+	assert.equal(confirmations.length, 1);
+	assert.ok(confirmations[0]!.includes(id));
+});
+
+Then("the task {string} is done", async function (this: ActionsWorld, id: string) {
+	assert.equal((await readTask(this, id)).status, "done");
+});
+
+Then("the task {string} has priority {string}", async function (this: ActionsWorld, id: string, priority: string) {
+	assert.equal((await readTask(this, id)).priority, priority);
+});
+
+Then("the details show the {string} event of {string}", function (this: ActionsWorld, event: string, id: string) {
+	const { details } = actions(this);
+	assert.match(details, /History/);
+	assert.match(details, new RegExp(`${event} by test-suite`));
+	assert.ok(details.includes(id));
 });
 
 After({ tags: "@ledger-actions" }, function (this: ActionsWorld) {

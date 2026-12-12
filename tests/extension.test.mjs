@@ -342,7 +342,7 @@ test("tl-capture sends rough todos to the agent without creating tasks", async (
 	assert.deepEqual(notifications, [{ message: "Sent captured todos to the agent for refinement.", level: "info" }]);
 });
 
-test("tl-board opens keyboard navigable overlay and sends selected action", async (t) => {
+test("tl-board opens keyboard navigable overlay, claims the task and sends the implement request", async (t) => {
 	const fixture = await createLedgerFixture([{ id: "task-board", title: "Example task", tags: ["ux"] }]);
 	t.after(fixture.cleanup);
 	const sentMessages = [];
@@ -376,7 +376,9 @@ test("tl-board opens keyboard navigable overlay and sends selected action", asyn
 	assert.doesNotMatch(rendered.join("\n"), /\/open/);
 	assert.equal(sentMessages.length, 1);
 	assert.match(sentMessages[0].message, /Implement task task-board/);
-	assert.match(sentMessages[0].message, /Claim the task with tl_claim before editing/);
+	assert.match(sentMessages[0].message, /Pi already claimed task-board for this session/);
+	const claimed = await (await openLedger(fixture.cwd)).readTask("task-board");
+	assert.equal(claimed.claim.actor, "pi:session-7f3a");
 	assert.deepEqual(notifications, [{ message: "Sent implement request for task-board to the agent.", level: "info" }]);
 });
 

@@ -316,7 +316,7 @@ Then("the board does not show the end of the details", function (this: BoardWorl
 
 Then("the board shows a scroll indicator", function (this: BoardWorld) {
   assert.ok(this.component);
-  assert.match(this.component.render(100).join("\n"), /Showing 1-18 of 50 lines/);
+  assert.match(this.component.render(100).join("\n"), /Showing 1-18 of \d+ lines/);
 });
 
 Then("the board shows more of the details", function (this: BoardWorld) {
@@ -326,7 +326,7 @@ Then("the board shows more of the details", function (this: BoardWorld) {
 
 Then("the scroll indicator updates", function (this: BoardWorld) {
   assert.ok(this.component);
-  assert.match(this.component.render(100).join("\n"), /Showing 2-19 of 50 lines/);
+  assert.match(this.component.render(100).join("\n"), /Showing 2-19 of \d+ lines/);
 });
 
 Then("the board shows no scroll indicator", function (this: BoardWorld) {

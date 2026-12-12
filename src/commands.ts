@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { openTaskLedgerBoard } from "./board.js";
 import type { LifecycleAction } from "./board-state.js";
 import { ledgerErrorMessage } from "./ledger-feedback.js";
-import type { LedgerService, Notify } from "./ledger-service.js";
+import { agentActor, type Ledger, type LedgerService, type Notify, type Priority, type Task } from "./ledger-service.js";
 import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, type WorkflowAction } from "./prompts.js";
 
 const TL_BOARD_SHORTCUT = "alt+l";
@@ -108,9 +108,21 @@ async function openBoardAndHandleSelection(pi: ExtensionAPI, ledger: LedgerServi
 		const selection = await openTaskLedgerBoard(ledger, ctx);
 		if (!selection) return;
 
+		if (selection.action === "edit") {
+			if (await editTask(ledger, ctx, selection.id)) await onLedgerChanged?.(ctx);
+			continue;
+		}
 		if (selection.action === "cancel" || selection.action === "remove") {
 			await confirmAndRunLifecycleAction(ledger, ctx, selection.action, selection.id, onLedgerChanged);
 			continue;
+		}
+		if (selection.action === "implement") {
+			// Like Alt+I: claim for this session first; a rejected claim keeps the board open.
+			const actor = agentActor(ctx.sessionManager.getSessionId());
+			if (!await ledger.claim(ctx.cwd, selection.id, actor, notifier(ctx))) continue;
+			await onLedgerChanged?.(ctx);
+			requestWorkflow(pi, ctx, selection.action, selection.id, true);
+			return;
 		}
 
 		requestWorkflow(pi, ctx, selection.action, selection.id);
@@ -122,7 +134,7 @@ async function openBoardAndHandleSelection(pi: ExtensionAPI, ledger: LedgerServi
 async function confirmAndRunLifecycleAction(
 	ledger: LedgerService,
 	ctx: ExtensionContext,
-	action: LifecycleAction,
+	action: Exclude<LifecycleAction, "edit">,
 	id: string,
 	onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>,
 ): Promise<void> {
@@ -134,7 +146,7 @@ async function confirmAndRunLifecycleAction(
 	if (!confirmed) return;
 
 	const reason = (await ctx.ui.input(text.reasonTitle, text.reasonPlaceholder))?.trim() || text.defaultReason;
-	const notify: Notify = (message, level) => ctx.ui.notify(message, level);
+	const notify = notifier(ctx);
 	const changed = action === "cancel"
 		? await ledger.cancel(ctx.cwd, id, reason, notify)
 		: await ledger.remove(ctx.cwd, id, reason, notify);
@@ -156,7 +168,98 @@ async function isCancelled(ledger: LedgerService, ctx: ExtensionContext, id: str
 	return false;
 }
 
-function requestWorkflow(pi: ExtensionAPI, ctx: ExtensionContext, action: WorkflowAction, id: string): void {
-	pi.sendUserMessage(buildTaskWorkflowPrompt(id, action), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+function requestWorkflow(pi: ExtensionAPI, ctx: ExtensionContext, action: WorkflowAction, id: string, claimed = false): void {
+	pi.sendUserMessage(buildTaskWorkflowPrompt(id, action, { claimed }), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 	ctx.ui.notify(`Sent ${action} request for ${id} to the agent.`, "info");
+}
+
+function notifier(ctx: ExtensionContext): Notify {
+	return (message, level) => ctx.ui.notify(message, level);
+}
+
+type TaskEdit = {
+	label: string;
+	/** Collects details from the developer; undefined means the developer backed out. */
+	ask: (ctx: ExtensionContext, task: Task) => Promise<((ledger: Ledger, actor: string) => Promise<unknown>) | undefined>;
+	done: string;
+};
+
+const ACTIVE: ReadonlySet<string> = new Set(["open", "in_progress"]);
+const FINAL: ReadonlySet<string> = new Set(["done", "cancelled"]);
+
+/** Edits offered for a task in its current status; the ledger still enforces the rules. */
+function editsFor(task: Task): TaskEdit[] {
+	const id = task.id;
+	const edits: TaskEdit[] = [];
+	if (task.status === "pending_human") {
+		edits.push({
+			label: `Answer: ${task.pending?.question ?? "pending question"}`,
+			ask: async (ctx) => withText(await ctx.ui.input("Answer", task.pending?.question ?? ""), (message) => (ledger, actor) => ledger.resolve(id, { actor, message })),
+			done: `Answered ${id}; it is open again.`,
+		});
+	}
+	if (!FINAL.has(task.status)) {
+		edits.push({
+			label: "Add note",
+			ask: async (ctx) => withText(await ctx.ui.input("Note", ""), (message) => (ledger, actor) => ledger.appendNote(id, { actor, message })),
+			done: `Added a note to ${id}.`,
+		});
+		edits.push({
+			label: "Change priority",
+			ask: async (ctx) => {
+				const choice = await ctx.ui.select(`Priority of ${id} (now ${task.priority})`, ["high", "medium", "low"]);
+				if (!choice || choice === task.priority) return undefined;
+				return (ledger, actor) => ledger.refine(id, { actor, priority: choice as Priority });
+			},
+			done: `Changed the priority of ${id}.`,
+		});
+	}
+	if (ACTIVE.has(task.status)) {
+		edits.push({
+			label: "Close as done",
+			ask: async (ctx) => await ctx.ui.confirm("Close task?", `Close ${id} as done?`) ? (ledger, actor) => ledger.close(id, { actor }) : undefined,
+			done: `Closed ${id}.`,
+		});
+		edits.push({
+			label: "Block",
+			ask: async (ctx) => withText(await ctx.ui.input("Reason for blocking", ""), (message) => (ledger, actor) => ledger.block(id, { actor, message })),
+			done: `Blocked ${id}.`,
+		});
+	}
+	if (task.status === "blocked") {
+		edits.push({ label: "Unblock", ask: async () => (ledger, actor) => ledger.unblock(id, { actor }), done: `Unblocked ${id}.` });
+	}
+	if (task.status === "in_progress") {
+		edits.push({ label: "Release claim", ask: async () => (ledger, actor) => ledger.release(id, { actor }), done: `Released ${id}.` });
+	}
+	return edits;
+}
+
+function withText<T>(text: string | undefined, build: (text: string) => T): T | undefined {
+	const trimmed = text?.trim();
+	return trimmed ? build(trimmed) : undefined;
+}
+
+/** Let the developer pick and apply one edit to a task, as the human actor. Returns whether the ledger changed. */
+async function editTask(ledger: LedgerService, ctx: ExtensionContext, id: string): Promise<boolean> {
+	let task: Task;
+	try {
+		task = await ledger.readTask(ctx.cwd, id);
+	} catch (error) {
+		ctx.ui.notify(ledgerErrorMessage(error), "error");
+		return false;
+	}
+	const edits = editsFor(task);
+	if (edits.length === 0) {
+		ctx.ui.notify(`${id} is ${task.status}; there is nothing to edit.`, "info");
+		return false;
+	}
+	const label = await ctx.ui.select(`Edit ${id} (${task.status})`, edits.map((edit) => edit.label));
+	const edit = edits.find((entry) => entry.label === label);
+	if (!edit) return false;
+	const change = await edit.ask(ctx, task);
+	if (!change) return false;
+	if (!await ledger.changeAsHuman(ctx.cwd, id, notifier(ctx), change)) return false;
+	ctx.ui.notify(edit.done, "info");
+	return true;
 }

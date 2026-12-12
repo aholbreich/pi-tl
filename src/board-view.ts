@@ -127,7 +127,7 @@ function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 function keyHints(state: BoardState): KeyHint[][] {
 	if (state.isShowingDetails) {
 		return [
-			[{ k: "esc/b", d: "back" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }, { k: "i", d: "impl" }],
+			[{ k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }, { k: "i", d: "impl" }],
 			[{ k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }],
 		];
 	}

@@ -7,7 +7,8 @@ import { wrapText } from "./text.js";
 const MAX_VISIBLE_TASKS = 8;
 const MAX_VISIBLE_DETAIL_LINES = 18;
 
-export type LifecycleAction = "cancel" | "remove";
+/** Changes the developer makes to the selected task; handled outside the board, which then reopens. */
+export type LifecycleAction = "cancel" | "remove" | "edit";
 
 export type BoardSelection = {
 	action: WorkflowAction | LifecycleAction;
@@ -115,6 +116,7 @@ export class BoardState {
 		if (data === "b") this.backToList();
 		else if (data === "c") this.finish("cancel");
 		else if (data === "x") this.finish("remove");
+		else if (data === "e") this.finish("edit");
 		else if (isArrowUp(data) || data === "k") this.scrollDetails(-1);
 		else if (isArrowDown(data) || data === "j") this.scrollDetails(1);
 		else return false;

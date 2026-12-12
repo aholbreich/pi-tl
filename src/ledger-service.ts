@@ -1,4 +1,4 @@
-import { initLedger, openLedger, type ClaimResult, type Ledger, type Task } from "@aholbreich/tl-sdk";
+import { initLedger, openLedger, type ClaimResult, type Ledger, type LedgerEvent, type Task } from "@aholbreich/tl-sdk";
 import { isMissingLedger, ledgerErrorMessage, LedgerWriteFeedback } from "./ledger-feedback.js";
 
 /** Actor for changes the developer makes directly in the Pi UI (task-3ag). */
@@ -65,9 +65,11 @@ export class LedgerService {
 		return { ...tasks, stale };
 	}
 
-	/** Task details in the same layout as `tl show`. */
+	/** Task details in the same layout as `tl show`, followed by the task's event history. */
 	async showTask(cwd: string, id: string): Promise<string> {
-		return formatTask(await (await openLedger(cwd)).readTask(id));
+		const ledger = await openLedger(cwd);
+		const [task, events] = await Promise.all([ledger.readTask(id), ledger.history(id)]);
+		return `${formatTask(task)}\n\n${formatHistory(events)}`;
 	}
 
 	async readTask(cwd: string, id: string): Promise<Task> {
@@ -125,15 +127,17 @@ export class LedgerService {
 	}
 
 	async cancel(cwd: string, id: string, reason: string, notify: Notify): Promise<boolean> {
-		return this.write(cwd, id, notify, async (ledger) => {
-			await ledger.cancel(id, { actor: HUMAN_ACTOR, message: reason });
-			return true;
-		});
+		return this.changeAsHuman(cwd, id, notify, (ledger, actor) => ledger.cancel(id, { actor, message: reason }));
 	}
 
 	async remove(cwd: string, id: string, reason: string, notify: Notify): Promise<boolean> {
+		return this.changeAsHuman(cwd, id, notify, (ledger, actor) => ledger.remove(id, { actor, reason }));
+	}
+
+	/** One change the developer makes directly in the Pi UI, recorded as `human`. */
+	async changeAsHuman(cwd: string, id: string, notify: Notify, change: (ledger: Ledger, actor: string) => Promise<unknown>): Promise<boolean> {
 		return this.write(cwd, id, notify, async (ledger) => {
-			await ledger.remove(id, { actor: HUMAN_ACTOR, reason });
+			await change(ledger, HUMAN_ACTOR);
 			return true;
 		});
 	}
@@ -169,6 +173,16 @@ function detailList(label: string, values: readonly string[] = []): string {
 
 function referenceLabel(ref: string): string {
 	return ref.endsWith(".feature") && !/^[a-z][a-z0-9+.\-]*:\/\//i.test(ref) ? `${ref} (spec)` : ref;
+}
+
+/** A task's events, oldest first, as a Markdown section. */
+export function formatHistory(events: readonly LedgerEvent[]): string {
+	const lines = events.map((event) => {
+		const by = event.actor ? " by " + event.actor : "";
+		const value = event.value ? ": " + event.value : "";
+		return `- ${event.time} ${event.event}${by}${value}`;
+	});
+	return `## History\n\n${lines.join("\n") || "none"}`;
 }
 
 /** Task details in the same layout as `tl show`. */
