@@ -1,5 +1,7 @@
 # tl upgrade audit
 
+> **Superseded.** This audit describes the CLI-based extension. Since the SDK migration the extension needs no `tl` CLI and `tl_bulk_create` was replaced; see the [README](../README.md) and [agent tool surface](agent-tool-surface.md).
+
 Date: 2026-06-01
 
 ## Scope

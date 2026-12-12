@@ -1,7 +1,7 @@
 {
   "name": "@aholbreich/pi-tl",
   "version": "0.6.0",
-  "description": "Pi extension for the tl (task-ledger) CLI.",
+  "description": "Pi extension for Git-native tl task ledgers: board, summary and agent tools via the tl SDK, no CLI needed.",
   "type": "module",
   "keywords": [
     "pi-package",

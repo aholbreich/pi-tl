@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { isMissingLedger, ledgerErrorMessage, LedgerWriteFeedback } from "./ledger-feedback.js";
 
 /** Actor for changes the developer makes directly in the Pi UI (task-3ag). */
-const HUMAN_ACTOR = "human";
+export const HUMAN_ACTOR = "human";
 
 /** Stable actor for agent work delegated from a Pi session; resuming keeps the same session ID. */
 export function agentActor(sessionId: string): string {
@@ -107,7 +107,7 @@ export class LedgerService {
 		return { ...tasks, stale };
 	}
 
-	/** Task details in the same layout as `tl show`, followed by the task's event history. */
+	/** Task details (see formatTask) followed by the task's event history. */
 	async showTask(cwd: string, id: string): Promise<string> {
 		const ledger = await openLedger(cwd);
 		const [task, events] = await Promise.all([ledger.readTask(id), ledger.history(id)]);
@@ -163,23 +163,26 @@ export class LedgerService {
 		return this.write(cwd, id, notify, async (ledger) => {
 			const result = await ledger.claim(id, { actor });
 			if (result.kind !== "rejected") return true;
-			notify(`Cannot claim ${id}: it ${CLAIM_REJECTIONS[result.reason]}. Nothing changed.`, "error");
+			// ClaimResult names no holder; read it so the caller knows whom to ask.
+			const holder = result.reason === "held_by_other" ? claimHolder(await ledger.readTask(id).catch(() => undefined)) : "";
+			notify(`Cannot claim ${id}: it ${CLAIM_REJECTIONS[result.reason]}${holder}. Nothing changed.`, "error");
 			return false;
 		});
 	}
 
-	async cancel(cwd: string, id: string, reason: string, notify: Notify): Promise<boolean> {
-		return this.changeAsHuman(cwd, id, notify, (ledger, actor) => ledger.cancel(id, { actor, message: reason }));
+	/** Cancel as `actor`: `human`, or this session's agent actor when the session holds the claim. */
+	async cancel(cwd: string, id: string, reason: string, notify: Notify, actor = HUMAN_ACTOR): Promise<boolean> {
+		return this.changeAs(actor, cwd, id, notify, (ledger, by) => ledger.cancel(id, { actor: by, message: reason }));
 	}
 
 	async remove(cwd: string, id: string, reason: string, notify: Notify): Promise<boolean> {
-		return this.changeAsHuman(cwd, id, notify, (ledger, actor) => ledger.remove(id, { actor, reason }));
+		return this.changeAs(HUMAN_ACTOR, cwd, id, notify, (ledger, actor) => ledger.remove(id, { actor, reason }));
 	}
 
-	/** One change the developer makes directly in the Pi UI, recorded as `human`. */
-	async changeAsHuman(cwd: string, id: string, notify: Notify, change: (ledger: Ledger, actor: string) => Promise<unknown>): Promise<boolean> {
+	/** One UI change recorded as `actor`; claim-guarded changes need the claim holder (see claimOwner). */
+	async changeAs(actor: string, cwd: string, id: string, notify: Notify, change: (ledger: Ledger, actor: string) => Promise<unknown>): Promise<boolean> {
 		return this.write(cwd, id, notify, async (ledger) => {
-			await change(ledger, HUMAN_ACTOR);
+			await change(ledger, actor);
 			return true;
 		});
 	}
@@ -227,14 +230,31 @@ export function formatHistory(events: readonly LedgerEvent[]): string {
 	return `## History\n\n${lines.join("\n") || "none"}`;
 }
 
-/** Task details in the same layout as `tl show`. */
+/** Task details modelled on `tl show`, plus type, tags, claim expiry and any pending question. */
 export function formatTask(task: Task): string {
+	const until = task.claim?.expires_at ? " until " + task.claim.expires_at : "";
+	const claim = task.claim?.actor ? task.claim.actor + until : "none";
 	return [
 		`ID: ${task.id}`, `Title: ${task.title}`, `Status: ${task.status}`, `Priority: ${task.priority}`,
+		...(task.type ? [`Type: ${task.type}`] : []),
+		...(task.tags?.length ? [`Tags: ${task.tags.join(", ")}`] : []),
 		detailList("Depends On", task.depends_on), detailList("References", task.references.map(referenceLabel)),
-		`Claim: ${task.claim?.actor ?? "none"}`,
+		`Claim: ${claim}`,
+		...(task.pending ? [`Pending: ${task.pending.question} (asked by ${task.pending.requester})`] : []),
 		"", task.body.replace(/^\r?\n/, ""),
 	].join("\n").trimEnd();
+}
+
+/** Who holds an unexpired claim on the task, if anyone. */
+export function activeClaimHolder(task: Task, now = Date.now()): string | undefined {
+	const { actor, expires_at: expiresAt } = task.claim ?? {};
+	if (!actor || task.status !== "in_progress") return undefined;
+	return expiresAt && Date.parse(expiresAt) <= now ? undefined : actor;
+}
+
+function claimHolder(task: Task | undefined): string {
+	const actor = task && activeClaimHolder(task);
+	return actor ? ` (by ${actor} until ${task.claim?.expires_at ?? "further notice"})` : "";
 }
 
 /** The `.tl` directory the SDK would open from cwd: the nearest one in cwd or a parent. */

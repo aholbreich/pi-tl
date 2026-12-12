@@ -63,6 +63,19 @@ Feature: Task changes from Pi
     Then the developer confirmed closing "task-login"
     And the task "task-login" is done
 
+  Scenario: The board cannot close a task another session holds
+    Given the task "task-login" is claimed by "pi:another-session"
+    When the developer opens the edit menu of "task-login" on the board
+    Then the board does not offer to close "task-login"
+    And the board explains that "task-login" is claimed by "pi:another-session"
+    And the task "task-login" is still in progress
+
+  Scenario: The developer closes a task this session's agent holds
+    Given the task "task-login" is claimed by "pi:session-7f3a"
+    When the developer closes "task-login" on the board
+    Then the task "task-login" is done
+    And the ledger history records "task-login" closed by "pi:session-7f3a"
+
   Scenario: The developer raises a task's priority from the board
     Given the ready task "task-login" exists
     When the developer sets the priority of "task-login" to "high" on the board

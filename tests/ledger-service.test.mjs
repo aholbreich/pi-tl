@@ -7,7 +7,7 @@ import { openLedger } from "@aholbreich/tl-sdk";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "./ledger-fixture.mjs";
 import { loadTlModule } from "./helpers.mjs";
 
-const { agentActor, LedgerService } = loadTlModule("ledger-service.ts");
+const { activeClaimHolder, agentActor, formatTask, LedgerService } = loadTlModule("ledger-service.ts");
 
 const service = new LedgerService();
 
@@ -144,9 +144,9 @@ test("LedgerService.claim records the actor on the task and reports a rejected c
 	assert.equal(claimed.claim.actor, "pi:session-7f3a");
 
 	assert.equal(await service.claim(fixture.cwd, "task-login", "pi:other-session", notices.notify), false);
-	assert.deepEqual(notices.notices.filter(({ level }) => level === "error"), [
-		{ message: "Cannot claim task-login: it is actively claimed by another actor. Nothing changed.", level: "error" },
-	]);
+	const errors = notices.notices.filter(({ level }) => level === "error");
+	assert.equal(errors.length, 1);
+	assert.match(errors[0].message, /^Cannot claim task-login: it is actively claimed by another actor \(by pi:session-7f3a until \S+\)\. Nothing changed\.$/);
 	assert.equal((await service.readTask(fixture.cwd, "task-login")).claim.actor, "pi:session-7f3a");
 });
 
@@ -167,6 +167,46 @@ test("LedgerService.cancel and remove act as the human actor and keep the reason
 	assert.equal(removal?.actor, "human");
 	assert.match(removal?.value ?? "", /Created by mistake/);
 	assert.deepEqual(notices.notices, []);
+});
+
+test("LedgerService.cancel acts as the given actor, which lets the claim holder cancel its own task", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-login" }]);
+	t.after(fixture.cleanup);
+	const notices = recorder();
+	const ledger = await openLedger(fixture.cwd);
+	await ledger.claim("task-login", { actor: "pi:session-7f3a" });
+
+	assert.equal(await service.cancel(fixture.cwd, "task-login", "Not needed", notices.notify), false);
+	assert.equal((await ledger.readTask("task-login")).status, "in_progress");
+	assert.equal(await service.cancel(fixture.cwd, "task-login", "Not needed", notices.notify, "pi:session-7f3a"), true);
+
+	const cancelled = await ledger.readTask("task-login");
+	assert.equal(cancelled.status, "cancelled");
+	assert.ok(cancelled.notes.some((note) => note.actor === "pi:session-7f3a" && note.message === "Not needed"));
+});
+
+test("activeClaimHolder names the holder of an unexpired claim and nobody for expired or absent claims", () => {
+	const claim = (expiresAt) => ({ status: "in_progress", claim: { actor: "pi:session-7f3a", expires_at: expiresAt } });
+	const now = Date.parse("2026-01-01T00:00:00Z");
+
+	assert.equal(activeClaimHolder(claim("2026-01-01T00:01:00Z"), now), "pi:session-7f3a");
+	assert.equal(activeClaimHolder(claim("2025-12-31T23:59:00Z"), now), undefined);
+	assert.equal(activeClaimHolder({ status: "open" }, now), undefined);
+});
+
+test("formatTask shows type, tags, the claim with its expiry and a pending question with its requester", () => {
+	const base = { id: "task-a", title: "Task", status: "open", priority: "high", type: "bug", tags: ["auth", "ui"], depends_on: [], references: [], body: "Body" };
+
+	const claimed = formatTask({ ...base, status: "in_progress", claim: { actor: "pi:session-7f3a", expires_at: "2099-01-01T00:00:00Z" } });
+	const pending = formatTask({ ...base, status: "pending_human", pending: { question: "Which provider?", requester: "pi:session-7f3a" } });
+	const bare = formatTask({ ...base, type: undefined, tags: [] });
+
+	assert.match(claimed, /^Type: bug$/m);
+	assert.match(claimed, /^Tags: auth, ui$/m);
+	assert.match(claimed, /^Claim: pi:session-7f3a until 2099-01-01T00:00:00Z$/m);
+	assert.match(pending, /^Claim: none$/m);
+	assert.match(pending, /^Pending: Which provider\? \(asked by pi:session-7f3a\)$/m);
+	assert.doesNotMatch(bare, /^(Type|Tags|Pending):/m);
 });
 
 test("LedgerService.remove refuses a task that is not cancelled and leaves it in place", async (t) => {

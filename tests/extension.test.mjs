@@ -260,9 +260,8 @@ test("Alt+i reports a claim rejected by another actor, sends no agent request an
 	await shortcuts.get("alt+i").handler(ctx);
 
 	assert.equal(sentMessages.length, 0);
-	assert.deepEqual(notifications.at(-1), {
-		message: "Cannot claim task-top: it is actively claimed by another actor. Nothing changed.", level: "error",
-	});
+	assert.equal(notifications.at(-1).level, "error");
+	assert.match(notifications.at(-1).message, /^Cannot claim task-top: it is actively claimed by another actor \(by pi:another-session until \S+\)\. Nothing changed\.$/);
 	assert.equal(statuses.at(-1).value, "tl: ◐1");
 	assert.equal((await (await openLedger(fixture.cwd)).readTask("task-top")).claim.actor, "pi:another-session");
 });
@@ -435,6 +434,102 @@ test("tl-board cancel confirms, asks for a reason and cancels through the SDK as
 	assert.equal(task.status, "cancelled");
 	assert.ok(task.notes.some((note) => note.actor === "human" && note.message === "Superseded by SSO"));
 	assert.deepEqual(notifications.at(-1), { message: "Cancelled task-cancel.", level: "info" });
+});
+
+const SESSION_AGENT = "pi:session-7f3a";
+
+/** Opens the board's edit menu for a task, picks `choice` (or nothing) and reports what the menu offered. */
+async function editOnBoard(t, tasks, { claimedBy, choice } = {}) {
+	const fixture = await createLedgerFixture(tasks);
+	t.after(fixture.cleanup);
+	const sdk = await openLedger(fixture.cwd);
+	if (claimedBy) await sdk.claim("task-edit", { actor: claimedBy });
+	const { commands } = registerExtension({ exec: async (_cmd, args) => assert.fail(`unexpected CLI call: ${args.join(" ")}`) });
+	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	const menu = { title: undefined, labels: [] };
+	const confirmations = [];
+	ctx.ui.select = async (title, labels) => {
+		menu.title = title;
+		menu.labels = labels;
+		return labels.find((label) => label === choice);
+	};
+	ctx.ui.confirm = async (_title, message) => {
+		confirmations.push(message);
+		return true;
+	};
+	ctx.ui.input = async () => "Not needed any more";
+	boardSelecting(ctx, { action: choice === "cancel" ? "cancel" : "edit", id: "task-edit" });
+
+	await commands.get("tl-board").handler("", ctx);
+
+	return { sdk, menu, notifications, confirmations, task: () => sdk.readTask("task-edit"), history: () => sdk.history("task-edit") };
+}
+
+test("tl-board edit menu on an unclaimed task offers close as the developer", async (t) => {
+	const board = await editOnBoard(t, [{ id: "task-edit" }], { choice: "Close as done" });
+
+	assert.ok(board.menu.labels.includes("Close as done"));
+	assert.equal(board.menu.title, "Edit task-edit (open)");
+	assert.equal((await board.task()).status, "done");
+	assert.equal((await board.history()).find((event) => event.event === "closed").actor, "human");
+});
+
+test("tl-board edit menu treats an expired claim like no claim and releases it as the developer", async (t) => {
+	const board = await editOnBoard(t, [{ id: "task-edit", status: "stale" }], { choice: "Release claim" });
+
+	assert.ok(board.menu.labels.includes("Close as done"));
+	assert.equal(board.menu.title, "Edit task-edit (in_progress)");
+	assert.equal((await board.task()).status, "open");
+	assert.equal((await board.history()).find((event) => event.event === "released").actor, "human");
+});
+
+test("tl-board edit menu lets the developer close a task this session's agent holds, recorded as the agent", async (t) => {
+	const board = await editOnBoard(t, [{ id: "task-edit" }], { claimedBy: SESSION_AGENT, choice: "Close as done" });
+
+	assert.ok(board.menu.labels.includes("Release claim"));
+	assert.equal(board.menu.title, "Edit task-edit (in_progress)");
+	assert.equal((await board.task()).status, "done");
+	assert.equal((await board.history()).find((event) => event.event === "closed").actor, SESSION_AGENT);
+});
+
+test("tl-board edit menu lets the developer release a task this session's agent holds, recorded as the agent", async (t) => {
+	const board = await editOnBoard(t, [{ id: "task-edit" }], { claimedBy: SESSION_AGENT, choice: "Release claim" });
+
+	assert.equal((await board.task()).status, "open");
+	assert.equal((await board.history()).find((event) => event.event === "released").actor, SESSION_AGENT);
+});
+
+test("tl-board edit menu does not offer close or release for a claim held by someone else and explains who holds it", async (t) => {
+	const board = await editOnBoard(t, [{ id: "task-edit" }], { claimedBy: "pi:another-session" });
+	const { claim } = await board.task();
+
+	assert.equal(board.menu.labels.includes("Close as done"), false);
+	assert.equal(board.menu.labels.includes("Release claim"), false);
+	assert.ok(board.menu.labels.length > 0, "other edits stay available");
+	assert.match(board.menu.title, new RegExp(`claimed by pi:another-session until ${claim.expires_at}`));
+	assert.match(board.menu.title, /release it, or wait until the claim expires/);
+	assert.equal((await board.task()).status, "in_progress");
+});
+
+test("tl-board cancel of a task claimed by someone else is refused with a warning before any confirmation", async (t) => {
+	const board = await editOnBoard(t, [{ id: "task-edit" }], { claimedBy: "pi:another-session", choice: "cancel" });
+	const { claim } = await board.task();
+
+	assert.deepEqual(board.confirmations, []);
+	const warning = board.notifications.find(({ level }) => level === "warning");
+	assert.match(warning.message, new RegExp(`^Cannot cancel task-edit: task-edit is claimed by pi:another-session until ${claim.expires_at}\\.`));
+	assert.equal((await board.task()).status, "in_progress");
+	assert.equal((await board.task()).claim.actor, "pi:another-session");
+});
+
+test("tl-board cancel of a task this session's agent holds runs as that agent", async (t) => {
+	const board = await editOnBoard(t, [{ id: "task-edit" }], { claimedBy: SESSION_AGENT, choice: "cancel" });
+
+	assert.equal(board.confirmations.length, 1);
+	const task = await board.task();
+	assert.equal(task.status, "cancelled");
+	assert.ok(task.notes.some((note) => note.actor === SESSION_AGENT && note.message === "Not needed any more"));
 });
 
 test("tl-board remove refuses a task that is not cancelled before asking for confirmation", async (t) => {

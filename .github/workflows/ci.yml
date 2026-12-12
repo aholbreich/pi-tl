@@ -1,7 +1,7 @@
 name: Checks
 on:
   push:
-    branches: ['**'] # Release tags run the same gate in publish.yml.
+    branches: ['**'] # Release tags run verify and the Go interop check in publish.yml.
   pull_request:
 permissions:
   contents: read

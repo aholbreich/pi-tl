@@ -24,6 +24,24 @@ jobs:
           node -e "const v=require('./package.json').version; const tag=process.env.GITHUB_REF_NAME; if (tag !== 'v' + v) { console.error('Tag ' + tag + ' does not match package version ' + v + '. Expected v' + v + '.'); process.exit(1); }"
       - run: npm ci
       - run: npm run verify
+      # Same Go CLI interoperability check as the go-interop job in ci.yml.
+      - uses: actions/checkout@v4
+        with:
+          repository: aholbreich/tl
+          ref: bcda3fc85dd3a4b92518f64ab988bd18f76339b8 # 0.12.0
+          path: peer
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: peer/go.mod
+          cache-dependency-path: peer/go.sum
+      - name: Build the pinned tl CLI
+        working-directory: peer
+        run: |
+          mkdir -p "$RUNNER_TEMP/peer-bin"
+          go build -mod=readonly -o "$RUNNER_TEMP/peer-bin/tl" .
+          echo "$RUNNER_TEMP/peer-bin" >> "$GITHUB_PATH"
+      - run: npm run test:interop
       - run: npm pack --dry-run
       - name: Publish to npm
         run: npm publish --access public --provenance

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { openLedger } from "@aholbreich/tl-sdk";
+import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadJiti } from "./helpers.mjs";
@@ -178,4 +179,159 @@ test("tl_claim rejection tells the agent not to start the task and keeps the oth
 	assert.match(text(result), /Cannot claim task-aaa: it is actively claimed by another actor/);
 	assert.match(text(result), /Do not start task-aaa/);
 	assert.equal((await (await ledger()).readTask("task-aaa")).claim.actor, "pi:another-session");
+});
+
+/**
+ * A ledger whose events file is read-only: reading works but appending a history event fails.
+ * Returns undefined (and skips the test) when permissions are not enforced, as for root.
+ */
+async function createLedgerWithReadOnlyEvents(t) {
+	if (process.getuid?.() === 0) {
+		t.skip("file permissions are not enforced for root");
+		return undefined;
+	}
+	const fixture = await createLedgerFixture();
+	const events = join(fixture.cwd, ".tl", "events.jsonl");
+	chmodSync(events, 0o444);
+	t.after(() => {
+		chmodSync(events, 0o644);
+		fixture.cleanup();
+	});
+	return fixture;
+}
+
+test("tl_create counts a task as created when the SDK stored it but could not record its history event", async (t) => {
+	const fixture = await createLedgerWithReadOnlyEvents(t);
+	if (!fixture) return;
+	const tools = registerTools();
+	const ctx = { cwd: fixture.cwd, sessionManager: { getSessionId: () => "session-7f3a" } };
+
+	const result = await tools.get("tl_create").execute("call", {
+		tasks: [{ title: "Stored without event" }, { title: "Linked to the first", depends_on: ["#1"] }],
+	}, undefined, undefined, ctx);
+
+	const stored = await (await openLedger(fixture.cwd)).list();
+	assert.deepEqual(stored.map((task) => task.title).sort(), ["Linked to the first", "Stored without event"]);
+	assert.deepEqual(result.details.created.slice().sort(), stored.map((task) => task.id).sort());
+	const [first] = result.details.created;
+	assert.match(text(result), /Created 2\/2 task\(s\)\./);
+	assert.match(text(result), new RegExp(`#1 Stored without event: ${first} created, but its history event was not recorded; do not create it again\\.`));
+	assert.doesNotMatch(text(result), /: not created|: skipped,/);
+	const second = stored.find((task) => task.title === "Linked to the first");
+	assert.deepEqual(second.depends_on, [first]);
+});
+
+test("tl_create reports a task stored without its history event as created, not as a failure to retry", async (t) => {
+	const fixture = await createLedgerWithReadOnlyEvents(t);
+	if (!fixture) return;
+	const tools = registerTools();
+	const ctx = { cwd: fixture.cwd, sessionManager: { getSessionId: () => "session-7f3a" } };
+
+	const result = await tools.get("tl_create").execute("call", { tasks: [{ title: "Only one" }] }, undefined, undefined, ctx);
+
+	const [task] = await (await openLedger(fixture.cwd)).list();
+	assert.deepEqual(result.details.created, [task.id]);
+	assert.match(text(result), /Created 1\/1 task\(s\)\./);
+	assert.match(text(result), /do not create it again/);
+	assert.doesNotMatch(text(result), /Retry only/);
+});
+
+test("tl_find view open lists every unfinished task and leaves out done and cancelled ones", async (t) => {
+	const { call } = await setUp(t, [
+		{ id: "task-aaa", title: "Open work" },
+		{ id: "task-bbb", title: "Running", status: "in_progress" },
+		{ id: "task-ccc", title: "Waiting", status: "pending_human" },
+		{ id: "task-ddd", title: "Finished", status: "done" },
+		{ id: "task-eee", title: "Dropped", status: "cancelled" },
+	]);
+
+	const open = await call("tl_find", { view: "open" });
+	const all = await call("tl_find", { view: "all" });
+
+	assert.deepEqual(open.details.ids.sort(), ["task-aaa", "task-bbb", "task-ccc"]);
+	assert.equal(open.details.total, 3);
+	assert.equal(all.details.total, 5);
+});
+
+test("tl_find pages through long lists 40 at a time and reports the total", async (t) => {
+	const many = Array.from({ length: 45 }, (_, index) => ({ id: `task-${String(index).padStart(3, "0")}` }));
+	const { call } = await setUp(t, many);
+
+	const first = await call("tl_find", {});
+	const second = await call("tl_find", { offset: 40 });
+	const beyond = await call("tl_find", { offset: 100 });
+
+	assert.equal(first.details.ids.length, 40);
+	assert.equal(first.details.total, 45);
+	assert.match(text(first), /… 5 more; call tl_find again with offset 40\./);
+	assert.deepEqual(second.details.ids, many.slice(40).map((task) => task.id));
+	assert.doesNotMatch(text(second), /more;/);
+	assert.deepEqual(beyond.details.ids, []);
+	assert.match(text(beyond), /No ready tasks after offset 100; there are 45\./);
+});
+
+test("tl_find and tl_update declare view and status as plain string enums", async (t) => {
+	await setUp(t);
+	const tools = registerTools();
+
+	const view = tools.get("tl_find").parameters.properties.view;
+	const status = tools.get("tl_update").parameters.properties.status;
+
+	assert.deepEqual(view.enum, ["ready", "active", "blocked", "pending", "stale", "open", "all"]);
+	assert.equal(view.type, "string");
+	assert.deepEqual(status.enum, ["done", "released", "blocked", "unblocked", "pending_human", "resolved", "cancelled"]);
+	assert.equal(status.type, "string");
+});
+
+test("tl_update keeps a reason given for done, released and unblocked as part of the note", async (t) => {
+	const { call, ledger } = await setUp(t, [
+		{ id: "task-aaa", status: "in_progress" },
+		{ id: "task-bbb", status: "in_progress" },
+		{ id: "task-ccc", status: "blocked" },
+	]);
+
+	await call("tl_update", { id: "task-aaa", status: "done", reason: "Shipped in v1.2" });
+	await call("tl_update", { id: "task-bbb", status: "released", note: "Out of time", reason: "Needs the API first" });
+	await call("tl_update", { id: "task-ccc", status: "unblocked", reason: "API is available" });
+
+	const messages = async (id) => (await (await ledger()).readTask(id)).notes.map((note) => note.message);
+	assert.deepEqual(await messages("task-aaa"), ["Shipped in v1.2"]);
+	assert.deepEqual(await messages("task-bbb"), ["Out of time Needs the API first"]);
+	assert.deepEqual(await messages("task-ccc"), ["API is available"]);
+});
+
+test("tl_update does not turn the question of pending_human into a note as well", async (t) => {
+	const { call, ledger } = await setUp(t, [{ id: "task-aaa", status: "in_progress" }]);
+
+	await call("tl_update", { id: "task-aaa", status: "pending_human", reason: "Which provider?" });
+
+	const task = await (await ledger()).readTask("task-aaa");
+	assert.equal(task.pending.question, "Which provider?");
+	assert.deepEqual(task.notes, []);
+});
+
+test("tl_task shows type, tags, the claim with its expiry and a pending question with who asked", async (t) => {
+	const { call } = await setUp(t, [
+		{ id: "task-aaa", status: "pending_human", question: "Which SSO provider?", tags: ["auth", "ui"] },
+		{ id: "task-bbb", status: "in_progress" },
+	]);
+
+	const pending = text(await call("tl_task", { id: "task-aaa" }));
+	const claimed = text(await call("tl_task", { id: "task-bbb" }));
+
+	assert.match(pending, /^Type: task$/m);
+	assert.match(pending, /^Tags: auth, ui$/m);
+	assert.match(pending, /^Pending: Which SSO provider\? \(asked by test-suite\)$/m);
+	assert.match(claimed, /^Claim: test-suite until 2099-01-01T00:00:00Z$/m);
+	assert.doesNotMatch(claimed, /Pending:/);
+});
+
+test("tl_claim rejection names who holds the claim and until when", async (t) => {
+	const { call, ledger } = await setUp(t, [{ id: "task-aaa" }]);
+	await (await ledger()).claim("task-aaa", { actor: "pi:another-session" });
+	const { claim } = await (await ledger()).readTask("task-aaa");
+
+	const result = await call("tl_claim", { id: "task-aaa" });
+
+	assert.match(text(result), new RegExp(`actively claimed by another actor \\(by pi:another-session until ${claim.expires_at}\\)`));
 });

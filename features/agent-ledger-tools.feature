@@ -59,9 +59,3 @@ Feature: Agent task ledger tools
     When the agent raises "task-login" to priority "high" and makes it depend on "task-sso"
     Then "task-login" has priority "high"
     And "task-login" depends on "task-sso"
-
-  Scenario: Agent tools work without the tl CLI
-    Given the ledger contains the ready task "task-login"
-    And the tl CLI is not on the PATH
-    When the agent claims "task-login"
-    Then "task-login" is in progress and claimed by "pi:session-7f3a"

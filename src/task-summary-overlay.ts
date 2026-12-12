@@ -50,6 +50,8 @@ export class TaskLedgerOverlay {
 	/** Refreshes on ledger changes made outside Pi; replaced when the ledger directory changes. */
 	private watcher: { dir: string; stop: () => void } | undefined;
 	private lastCtx: Parameters<TaskLedgerOverlay["refresh"]>[0] | undefined;
+	/** Pi creates a new extension instance per session, so a disposed overlay stays disposed. */
+	private disposed = false;
 
 	constructor(private readonly ledger: LedgerService) {}
 
@@ -72,7 +74,7 @@ export class TaskLedgerOverlay {
 	 * status line, and re-renders the widget unless hidden.
 	 */
 	async refresh(ctx: Pick<ExtensionContext, "cwd" | "signal" | "hasUI"> & { ui: ExtensionUIContext }): Promise<void> {
-		if (!ctx.hasUI) return;
+		if (!ctx.hasUI || this.disposed) return;
 		this.setContext(ctx);
 
 		this.lastCtx = ctx;
@@ -80,6 +82,7 @@ export class TaskLedgerOverlay {
 		const next = await this.loadSnapshot(ctx.cwd);
 		if (serial !== this.refreshSerial) return;
 		await this.watchLedger(ctx.cwd, serial);
+		if (serial !== this.refreshSerial) return;
 		if (!next) {
 			this.snapshot = EMPTY_SNAPSHOT;
 			this.uiCtx?.setStatus("pi-tl", this.uiCtx.theme.fg("dim", "tl: no ledger"));
@@ -114,6 +117,7 @@ export class TaskLedgerOverlay {
 	}
 
 	dispose(): void {
+		this.disposed = true;
 		++this.refreshSerial;
 		this.watcher?.stop();
 		this.watcher = undefined;
@@ -131,7 +135,8 @@ export class TaskLedgerOverlay {
 		this.watcher = undefined;
 		if (!dir) return;
 		const stop = this.ledger.watch(dir, () => {
-			if (this.lastCtx) void this.refresh(this.lastCtx);
+			// A failed background refresh must not become an unhandled rejection; the next one retries.
+			if (this.lastCtx) this.refresh(this.lastCtx).catch(() => undefined);
 		});
 		if (stop) this.watcher = { dir, stop };
 	}

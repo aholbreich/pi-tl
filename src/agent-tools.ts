@@ -1,7 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { StringEnum } from "@earendil-works/pi-ai";
 import { Type, type Static } from "typebox";
 import { agentActor, formatHistory, formatTask, type LedgerService, type Priority as TaskPriority, type StepReport, type Task, type WriteStep } from "./ledger-service.js";
-import { ledgerErrorMessage } from "./ledger-feedback.js";
+import { ledgerErrorMessage, storedTaskId } from "./ledger-feedback.js";
 import { Priority } from "./schemas.js";
 
 /**
@@ -13,21 +14,23 @@ import { Priority } from "./schemas.js";
  * report what is done; nothing is retried.
  */
 
-const MAX_LISTED = 30;
+const PAGE_SIZE = 40;
+const DESCRIPTION_RULE = "Markdown without ## headings (use ### or lists)";
 
 const TaskId = Type.String({ description: "Task ID, e.g. task-a1b" });
 const TextList = (description: string) => Type.Optional(Type.Array(Type.String(), { description }));
-const literals = <T extends string>(values: readonly T[], description: string) =>
-	Type.Union(values.map((value) => Type.Literal(value)), { description });
 
-const VIEWS = ["ready", "active", "blocked", "pending", "stale", "all"] as const;
+const VIEWS = ["ready", "active", "blocked", "pending", "stale", "open", "all"] as const;
+const VIEW_NAMES: readonly string[] = VIEWS;
+type View = (typeof VIEWS)[number];
 const STATUSES = ["done", "released", "blocked", "unblocked", "pending_human", "resolved", "cancelled"] as const;
+const STATUS_NAMES: readonly string[] = STATUSES;
 type UpdateStatus = (typeof STATUSES)[number];
 const NEEDS_REASON: ReadonlySet<UpdateStatus> = new Set(["blocked", "pending_human", "resolved", "cancelled"]);
 
 const NewTask = Type.Object({
 	title: Type.String({ description: "Task title" }),
-	description: Type.Optional(Type.String({ description: "Markdown description" })),
+	description: Type.Optional(Type.String({ description: DESCRIPTION_RULE })),
 	priority: Type.Optional(Priority),
 	type: Type.Optional(Type.String({ description: "Task type, e.g. task, bug, chore" })),
 	tags: TextList("Tags"),
@@ -76,32 +79,39 @@ export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
 		name: "tl_find",
 		label: "tl:find",
 		description: "Find task ledger tasks without changing them. view=ready (default) lists claimable work, highest priority first.",
-		promptSnippet: "Find task ledger work: ready, active, blocked, pending, stale or all tasks",
+		promptSnippet: "Find task ledger work: ready, active, blocked, pending, stale, open or all tasks",
 		promptGuidelines: ["Use tl_find before choosing task ledger work, and tl_task to read a task before working on it."],
 		parameters: Type.Object({
-			view: Type.Optional(literals(VIEWS, "Which tasks to list; default ready")),
+			view: Type.Optional(StringEnum(VIEWS, { description: "ready (default): claimable work; open: everything not done or cancelled; all: including done and cancelled" })),
+			offset: Type.Optional(Type.Integer({ minimum: 0, description: "Skip this many tasks, to page through long lists" })),
 			text: Type.Optional(Type.String({ description: "Only tasks whose ID, title or tags contain this text" })),
 		}),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
 			return guarded(async () => {
 				const { inventory, ready, stale } = await ledger.readInventory(ctx.cwd);
 				const readyIds = new Set(ready.map((task) => task.id));
-				const byView: Record<(typeof VIEWS)[number], Task[]> = {
+				const byView: Record<View, Task[]> = {
 					ready: inventory.filter((task) => task.status === "open" && readyIds.has(task.id)),
 					active: inventory.filter((task) => task.status === "in_progress"),
 					blocked: inventory.filter((task) => task.status === "blocked"),
 					pending: inventory.filter((task) => task.status === "pending_human"),
 					stale,
+					open: inventory.filter((task) => task.status !== "done" && task.status !== "cancelled"),
 					all: inventory,
 				};
-				const view = params.view ?? "ready";
+				// StringEnum is typed loosely; the schema restricts the values.
+				const view = (VIEW_NAMES.includes(String(params.view)) ? params.view : "ready") as View;
 				const needle = params.text?.toLowerCase();
 				const tasks = byView[view].filter((task) => !needle || [task.id, task.title, ...(task.tags ?? [])].some((value) => value.toLowerCase().includes(needle)));
 				const matching = needle ? ` matching "${params.text}"` : "";
 				if (tasks.length === 0) return result(`No ${view} tasks${matching}.`, { ids: [] });
-				const lines = tasks.slice(0, MAX_LISTED).map(taskLine);
-				if (tasks.length > MAX_LISTED) lines.push(`… ${tasks.length - MAX_LISTED} more; narrow with text.`);
-				return result(lines.join("\n"), { ids: tasks.map((task) => task.id) });
+				const offset = params.offset ?? 0;
+				const page = tasks.slice(offset, offset + PAGE_SIZE);
+				const lines = page.map(taskLine);
+				const rest = tasks.length - offset - page.length;
+				if (rest > 0) lines.push(`… ${rest} more; call tl_find again with offset ${offset + page.length}.`);
+				if (page.length === 0) lines.push(`No ${view} tasks after offset ${offset}; there are ${tasks.length}.`);
+				return result(lines.join("\n"), { ids: page.map((task) => task.id), total: tasks.length });
 			});
 		},
 	});
@@ -118,7 +128,7 @@ export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
 					task: await sdk.readTask(params.id),
 					events: params.history ? await sdk.history(params.id) : [],
 				}));
-								const text = params.history ? `${formatTask(task)}\n\n${formatHistory(events)}` : formatTask(task);
+				const text = params.history ? `${formatTask(task)}\n\n${formatHistory(events)}` : formatTask(task);
 				return result(text, { id: task.id, status: task.status });
 			});
 		},
@@ -152,18 +162,21 @@ export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
 		parameters: Type.Object({
 			id: TaskId,
 			note: Type.Optional(Type.String({ description: "Progress note" })),
-			status: Type.Optional(literals(STATUSES, "New status")),
-			reason: Type.Optional(Type.String({ description: "Required for blocked and cancelled; the question for pending_human; the answer for resolved" })),
+			status: Type.Optional(StringEnum(STATUSES, { description: "New status" })),
+			reason: Type.Optional(Type.String({ description: "Required for blocked and cancelled; the question for pending_human; the answer for resolved; otherwise added to the note" })),
 		}),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
-			if (!params.note && !params.status) return result("Give a note, a status or both.", {}, true);
-			if (params.status && NEEDS_REASON.has(params.status) && !params.reason?.trim()) {
-				return result(`Status ${params.status} needs a reason.`, {}, true);
-			}
+			// StringEnum is typed loosely; the schema restricts the values.
+			const status = STATUS_NAMES.includes(String(params.status)) ? params.status as UpdateStatus : undefined;
+			if (!params.note && !status) return result("Give a note, a status or both.", {}, true);
+			const needsReason = status !== undefined && NEEDS_REASON.has(status);
+			if (needsReason && !params.reason?.trim()) return result(`Status ${status} needs a reason.`, {}, true);
+			// A reason the status does not use is kept as part of the note rather than dropped.
+			const note = [params.note, needsReason ? undefined : params.reason].filter((part) => part?.trim()).join("\n\n");
 			const actor = actorOf(ctx);
 			const steps: WriteStep[] = [];
-			if (params.note) steps.push({ describe: "note saved", run: (sdk) => sdk.appendNote(params.id, { actor, message: params.note ?? "" }) });
-			if (params.status) steps.push({ describe: `status set to ${params.status}`, run: transition(params.id, params.status, actor, params.reason ?? "") });
+			if (note) steps.push({ describe: "note saved", run: (sdk) => sdk.appendNote(params.id, { actor, message: note }) });
+			if (status) steps.push({ describe: `status set to ${status}`, run: transition(params.id, status, actor, params.reason ?? "") });
 			const report = await ledger.writeSteps(ctx.cwd, params.id, steps);
 			return result(reportText(params.id, report), { id: params.id, ...report }, Boolean(report.failed));
 		},
@@ -201,7 +214,7 @@ export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
 		parameters: Type.Object({
 			id: TaskId,
 			title: Type.Optional(Type.String()),
-			description: Type.Optional(Type.String({ description: "Replaces the description" })),
+			description: Type.Optional(Type.String({ description: `Replaces the description; ${DESCRIPTION_RULE}` })),
 			priority: Type.Optional(Priority),
 			type: Type.Optional(Type.String()),
 			addTags: TextList("Tags to add"),
@@ -268,9 +281,18 @@ async function createOne(ledger: LedgerService, cwd: string, actor: string, inpu
 	const fields = { ...rest, priority: priority as TaskPriority | undefined };
 	const report = await ledger.writeSteps(cwd, undefined, [{
 		describe: "created",
-		run: async (sdk) => { id = (await sdk.create({ actor, ...definedOnly(fields), title: input.title })).id; },
+		run: async (sdk) => {
+			try {
+				id = (await sdk.create({ actor, ...definedOnly(fields), title: input.title })).id;
+			} catch (error) {
+				// Stored without its history event: the task exists and must not be created again.
+				id = storedTaskId(error);
+				throw error;
+			}
+		},
 	}]);
 	if (!id) return { id: undefined, failed: true, text: `not created. ${report.failed?.message ?? ""}`.trim() };
+	const partial = report.failed ? `${id} created, but its history event was not recorded; do not create it again. ${report.failed.message}` : undefined;
 
 	const createdId = id;
 	const links = await ledger.writeSteps(cwd, createdId, targets.map((target) => ({
@@ -278,8 +300,9 @@ async function createOne(ledger: LedgerService, cwd: string, actor: string, inpu
 		run: (sdk) => sdk.addDependency(createdId, target, { actor }),
 	})));
 	const done = [...report.done, ...links.done];
-	const text = links.failed
+	const linked = links.failed
 		? `${createdId} created, but ${links.failed.step} failed: ${links.failed.message}`
 		: `${createdId} ${done.join(", ")}.`;
+	const text = partial && !links.failed ? [partial, ...links.done.map((step) => `${step}.`)].join(" ") : linked;
 	return { id: createdId, failed: Boolean(links.failed), text: [...report.warnings, ...links.warnings, text].join(" ") };
 }

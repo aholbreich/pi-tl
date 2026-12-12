@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { openTaskLedgerBoard } from "./board.js";
 import type { LifecycleAction } from "./board-state.js";
 import { ledgerErrorMessage } from "./ledger-feedback.js";
-import { agentActor, type Ledger, type LedgerService, type Notify, type Priority, type Task } from "./ledger-service.js";
+import { activeClaimHolder, agentActor, HUMAN_ACTOR, type Ledger, type LedgerService, type Notify, type Priority, type Task } from "./ledger-service.js";
 import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, type WorkflowAction } from "./prompts.js";
 
 const TL_BOARD_SHORTCUT = "alt+l";
@@ -141,6 +141,9 @@ async function confirmAndRunLifecycleAction(
 	const text = LIFECYCLE_ACTIONS[action];
 	// The spec only allows removing cancelled tasks; refuse before asking anything.
 	if (action === "remove" && !await isCancelled(ledger, ctx, id)) return;
+	// Cancelling a claimed task needs the claim holder; refuse before asking anything.
+	const actor = action === "cancel" ? await cancellingActor(ledger, ctx, id) : undefined;
+	if (action === "cancel" && !actor) return;
 
 	const confirmed = await ctx.ui.confirm(text.title, `${text.verb} ${id}? ${text.consequence}`);
 	if (!confirmed) return;
@@ -148,7 +151,7 @@ async function confirmAndRunLifecycleAction(
 	const reason = (await ctx.ui.input(text.reasonTitle, text.reasonPlaceholder))?.trim() || text.defaultReason;
 	const notify = notifier(ctx);
 	const changed = action === "cancel"
-		? await ledger.cancel(ctx.cwd, id, reason, notify)
+		? await ledger.cancel(ctx.cwd, id, reason, notify, actor)
 		: await ledger.remove(ctx.cwd, id, reason, notify);
 	if (!changed) return;
 	await onLedgerChanged?.(ctx);
@@ -182,13 +185,45 @@ type TaskEdit = {
 	/** Collects details from the developer; undefined means the developer backed out. */
 	ask: (ctx: ExtensionContext, task: Task) => Promise<((ledger: Ledger, actor: string) => Promise<unknown>) | undefined>;
 	done: string;
+	/** Defaults to the developer (`human`). */
+	actor?: string;
 };
 
 const ACTIVE: ReadonlySet<string> = new Set(["open", "in_progress"]);
 const FINAL: ReadonlySet<string> = new Set(["done", "cancelled"]);
 
 /** Edits offered for a task in its current status; the ledger still enforces the rules. */
-function editsFor(task: Task): TaskEdit[] {
+/**
+ * Who may make claim-guarded changes (close, release, cancel): the developer
+ * when no one holds an active claim, this session's agent when it holds it,
+ * nobody here when another actor does.
+ */
+function guardedActor(task: Task, ctx: ExtensionContext): { actor?: string; holder?: string } {
+	const holder = activeClaimHolder(task);
+	if (!holder) return { actor: HUMAN_ACTOR };
+	if (holder === agentActor(ctx.sessionManager.getSessionId())) return { actor: holder, holder };
+	return { holder };
+}
+
+function heldMessage(task: Task, holder: string): string {
+	return `${task.id} is claimed by ${holder} until ${task.claim?.expires_at ?? "further notice"}. Ask them to release it, or wait until the claim expires.`;
+}
+
+async function cancellingActor(ledger: LedgerService, ctx: ExtensionContext, id: string): Promise<string | undefined> {
+	let task: Task;
+	try {
+		task = await ledger.readTask(ctx.cwd, id);
+	} catch (error) {
+		ctx.ui.notify(ledgerErrorMessage(error), "error");
+		return undefined;
+	}
+	const { actor, holder } = guardedActor(task, ctx);
+	if (!actor && holder) ctx.ui.notify(`Cannot cancel ${id}: ${heldMessage(task, holder)}`, "warning");
+	return actor;
+}
+
+function editsFor(task: Task, ctx: ExtensionContext): TaskEdit[] {
+	const guarded = guardedActor(task, ctx);
 	const id = task.id;
 	const edits: TaskEdit[] = [];
 	if (task.status === "pending_human") {
@@ -215,7 +250,8 @@ function editsFor(task: Task): TaskEdit[] {
 		});
 	}
 	if (ACTIVE.has(task.status)) {
-		edits.push({
+		if (guarded.actor) edits.push({
+			actor: guarded.actor,
 			label: "Close as done",
 			ask: async (ctx) => await ctx.ui.confirm("Close task?", `Close ${id} as done?`) ? (ledger, actor) => ledger.close(id, { actor }) : undefined,
 			done: `Closed ${id}.`,
@@ -229,8 +265,8 @@ function editsFor(task: Task): TaskEdit[] {
 	if (task.status === "blocked") {
 		edits.push({ label: "Unblock", ask: async () => (ledger, actor) => ledger.unblock(id, { actor }), done: `Unblocked ${id}.` });
 	}
-	if (task.status === "in_progress") {
-		edits.push({ label: "Release claim", ask: async () => (ledger, actor) => ledger.release(id, { actor }), done: `Released ${id}.` });
+	if (task.status === "in_progress" && guarded.actor) {
+		edits.push({ actor: guarded.actor, label: "Release claim", ask: async () => (ledger, actor) => ledger.release(id, { actor }), done: `Released ${id}.` });
 	}
 	return edits;
 }
@@ -249,17 +285,22 @@ async function editTask(ledger: LedgerService, ctx: ExtensionContext, id: string
 		ctx.ui.notify(ledgerErrorMessage(error), "error");
 		return false;
 	}
-	const edits = editsFor(task);
+	const edits = editsFor(task, ctx);
+	const { holder } = guardedActor(task, ctx);
 	if (edits.length === 0) {
 		ctx.ui.notify(`${id} is ${task.status}; there is nothing to edit.`, "info");
 		return false;
 	}
-	const label = await ctx.ui.select(`Edit ${id} (${task.status})`, edits.map((edit) => edit.label));
+	// Explain why close and release are missing while someone else holds the claim.
+	const title = holder && holder !== agentActor(ctx.sessionManager.getSessionId())
+		? `Edit ${id} (${task.status}). ${heldMessage(task, holder)}`
+		: `Edit ${id} (${task.status})`;
+	const label = await ctx.ui.select(title, edits.map((edit) => edit.label));
 	const edit = edits.find((entry) => entry.label === label);
 	if (!edit) return false;
 	const change = await edit.ask(ctx, task);
 	if (!change) return false;
-	if (!await ledger.changeAsHuman(ctx.cwd, id, notifier(ctx), change)) return false;
+	if (!await ledger.changeAs(edit.actor ?? HUMAN_ACTOR, ctx.cwd, id, notifier(ctx), change)) return false;
 	ctx.ui.notify(edit.done, "info");
 	return true;
 }

@@ -29,6 +29,7 @@ interface BoardStepWorld {
 }
 
 class BoardWorld extends World {
+  lastVisibleBeforeScroll?: number;
   cwd!: string;
   calls!: Array<{ cmd: string; args: string[] }>;
   sentMessages!: Array<{ message: string; options?: Record<string, unknown> }>;
@@ -299,8 +300,14 @@ Then("the board returns to the list view", function (this: BoardWorld) {
   assert.match(lines, /↑.*↓.*nav/);
 });
 
+function lastDetailLine(world: BoardWorld): number {
+  const numbers = [...world.component!.render(100).join("\n").matchAll(/DETAIL-LINE-(\d+)/g)].map((match) => Number(match[1]));
+  return Math.max(0, ...numbers);
+}
+
 When("the user scrolls the details down", function (this: BoardWorld) {
   assert.ok(this.component);
+  this.lastVisibleBeforeScroll = lastDetailLine(this);
   this.component.handleInput("j");
 });
 
@@ -321,7 +328,7 @@ Then("the board shows a scroll indicator", function (this: BoardWorld) {
 
 Then("the board shows more of the details", function (this: BoardWorld) {
   assert.ok(this.component);
-  assert.ok(this.component.render(100).join("\n").includes("DETAIL-LINE-9"));
+  assert.ok(lastDetailLine(this) > (this.lastVisibleBeforeScroll ?? 0), "expected a further detail line");
 });
 
 Then("the scroll indicator updates", function (this: BoardWorld) {

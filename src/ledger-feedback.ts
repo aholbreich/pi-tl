@@ -46,13 +46,22 @@ export class LedgerWriteFeedback {
 		} catch (error) {
 			let message = ledgerErrorMessage(error);
 			if (isLedgerError(error) && error.code === "EVENT_APPEND_FAILED") {
-				// SDK 0.12.x includes the generated ID at the start of create's diagnostic.
-				const taskId = id ?? /^(task-[a-z0-9]+) was stored;/.exec(error.message)?.[1];
+				const taskId = id ?? storedTaskId(error);
 				if (taskId) message += await readBack(ledger, taskId);
 			}
 			throw new Error(message, { cause: error });
 		}
 	}
+}
+
+/**
+ * The ID of a task the SDK stored although its history event failed; for a
+ * create this is the only way to learn the generated ID. SDK 0.12.x puts it at
+ * the start of the diagnostic.
+ */
+export function storedTaskId(error: unknown): string | undefined {
+	if (!isLedgerError(error) || error.code !== "EVENT_APPEND_FAILED") return undefined;
+	return /^(task-[a-z0-9]+) was stored;/.exec(error.message)?.[1];
 }
 
 async function readBack(ledger: Pick<WriteLedger, "readTask">, id: string): Promise<string> {

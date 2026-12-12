@@ -10,22 +10,26 @@ import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 /** Longer than the watcher's debounce, so a missing refresh is not just a late one. */
 const SETTLE_MS = 600;
 
+const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+
 type Live = {
 	cwd: string;
 	cleanup: () => void;
 	overlay: TaskLedgerOverlay;
 	statuses: string[];
+	widget: { current: WidgetFactory | undefined };
 };
 
-interface LiveWorld { live: Live }
+type WidgetFactory = (tui: { requestRender(): void }, theme: typeof theme) => { render(width: number): string[] };
 
-const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+interface LiveWorld { live: Live }
 
 Given("the task summary shows the ready task {string}", async function (this: LiveWorld, id: string) {
 	const fixture = await createLedgerFixture([{ id, title: "Sign in with SSO" }]);
 	const statuses: string[] = [];
 	const overlay = new TaskLedgerOverlay(new LedgerService());
-	this.live = { cwd: fixture.cwd, cleanup: fixture.cleanup, overlay, statuses };
+	const widget: Live["widget"] = { current: undefined };
+	this.live = { cwd: fixture.cwd, cleanup: fixture.cleanup, overlay, statuses, widget };
 	await overlay.refresh({
 		cwd: fixture.cwd,
 		signal: undefined,
@@ -33,10 +37,12 @@ Given("the task summary shows the ready task {string}", async function (this: Li
 		ui: {
 			theme,
 			setStatus: (_key: string, value: string) => statuses.push(value),
-			setWidget: () => {},
+			setWidget: (_key: string, value: unknown) => { widget.current = value as WidgetFactory | undefined; },
 		} as unknown as ExtensionUIContext,
 	} as Parameters<TaskLedgerOverlay["refresh"]>[0]);
 	assert.equal(statuses.at(-1), "tl: ○1");
+	assert.ok(summaryLine(this.live, id), `expected ${id} in the summary`);
+	assert.ok(!summaryLine(this.live, id)?.includes("◐"), `expected ${id} to be ready, not active`);
 });
 
 Given("the session has ended", function (this: LiveWorld) {
@@ -48,9 +54,15 @@ When("another program claims {string}", async function (this: LiveWorld, id: str
 	assert.notEqual(result.kind, "rejected");
 });
 
-Then("the task summary soon shows {string} as active", async function (this: LiveWorld, _id: string) {
+/** The rendered summary line that mentions the task, or undefined when the task is not shown. */
+function summaryLine(live: Live, id: string): string | undefined {
+	return live.widget.current?.({ requestRender() {} }, theme).render(100).find((line) => line.includes(id));
+}
+
+Then("the task summary soon shows {string} as active", async function (this: LiveWorld, id: string) {
 	const deadline = Date.now() + 5_000;
-	while (this.live.statuses.at(-1) !== "tl: ◐1" && Date.now() < deadline) await delay(25);
+	while (!summaryLine(this.live, id)?.includes("◐") && Date.now() < deadline) await delay(25);
+	assert.ok(summaryLine(this.live, id)?.includes("◐"), `expected ${id} in the active section: ${summaryLine(this.live, id)}`);
 	assert.equal(this.live.statuses.at(-1), "tl: ◐1");
 });
 

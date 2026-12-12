@@ -30,7 +30,7 @@ belong to which action, so the model makes more invalid calls.
 
 | Tool | Does | SDK |
 |---|---|---|
-| `tl_find` | Compact list. `view`: `ready` (default, priority order), `active`, `blocked`, `pending`, `stale`, `all`; optional text filter | `list`, `ready`, `expired` |
+| `tl_find` | Compact list, 40 per page (`offset` pages on). `view`: `ready` (default, priority order), `active`, `blocked`, `pending`, `stale`, `open` (all unfinished), `all`; optional text filter | `list`, `ready`, `expired` |
 | `tl_task` | One task: fields, description, notes; `history: true` adds events | `readTask`, `history` |
 | `tl_claim` | Claim or renew for this session. Rejection: do not start work | `claim` |
 | `tl_update` | Optional `note`, then optional `status`: `done`, `released`, `blocked`, `unblocked`, `pending_human` (question), `resolved` (answer), `cancelled` (reason) | `appendNote`, transitions |

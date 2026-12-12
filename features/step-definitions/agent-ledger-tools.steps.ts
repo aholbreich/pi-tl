@@ -2,8 +2,7 @@ import { After, Given, Then, When, type DataTable } from "@cucumber/cucumber";
 import { openLedger, type Ledger, type Task } from "@aholbreich/tl-sdk";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import taskLedgerExtension from "../../src/index.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
@@ -19,9 +18,6 @@ interface AgentToolsWorld {
 	agentTools?: {
 		tasks: FixtureTask[];
 		setup: Setup[];
-		cliUnavailable: boolean;
-		pathBefore?: string;
-		emptyPath?: string;
 		started?: {
 			cwd: string;
 			cleanup: () => void;
@@ -34,7 +30,7 @@ interface AgentToolsWorld {
 }
 
 function state(world: AgentToolsWorld) {
-	world.agentTools ??= { tasks: [], setup: [], cliUnavailable: false };
+	world.agentTools ??= { tasks: [], setup: [] };
 	return world.agentTools;
 }
 
@@ -143,14 +139,6 @@ Given("the agent has claimed {string}", function (this: AgentToolsWorld, id: str
 
 Given("an empty ledger", async function (this: AgentToolsWorld) {
 	await start(this);
-});
-
-Given("the tl CLI is not on the PATH", function (this: AgentToolsWorld) {
-	const s = state(this);
-	s.cliUnavailable = true;
-	s.pathBefore = process.env.PATH;
-	s.emptyPath = mkdtempSync(join(tmpdir(), "pi-tl-no-cli-"));
-	process.env.PATH = s.emptyPath;
 });
 
 When("the agent looks for ready work", async function (this: AgentToolsWorld) {
@@ -280,11 +268,6 @@ Then("{string} has priority {string}", async function (this: AgentToolsWorld, id
 After({ tags: "@agent-tools" }, function (this: AgentToolsWorld) {
 	const s = this.agentTools;
 	if (!s) return;
-	if (s.cliUnavailable) {
-		if (s.pathBefore === undefined) delete process.env.PATH;
-		else process.env.PATH = s.pathBefore;
-		if (s.emptyPath) rmSync(s.emptyPath, { recursive: true, force: true });
-	}
 	s.started?.cleanup();
 	assert.deepEqual(s.started?.cliCalls ?? [], [], "agent tools must not invoke pi.exec");
 });

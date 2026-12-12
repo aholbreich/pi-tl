@@ -19,17 +19,20 @@ function cliJson(cwd, ...args) {
 	return JSON.parse(cli(cwd, ...args, "--json"));
 }
 
-function registerTools() {
+function registerExtension() {
 	const tools = new Map();
+	const commands = new Map();
 	loadTlModule("index.ts").default({
 		on: () => {},
 		registerTool: (tool) => tools.set(tool.name, tool),
-		registerCommand: () => {},
+		registerCommand: (name, command) => commands.set(name, command),
 		registerShortcut: () => {},
 		exec: () => assert.fail("the extension must not run the CLI"),
 	});
-	return tools;
+	return { tools, commands };
 }
+
+const registerTools = () => registerExtension().tools;
 
 test("a CLI-created ledger and the extension's tools can work on the same tasks", async (t) => {
 	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-interop-"));
@@ -61,4 +64,26 @@ test("a CLI-created ledger and the extension's tools can work on the same tasks"
 	const rejected = await tools.get("tl_claim").execute("interop", { id: second }, undefined, undefined, ctx);
 	assert.equal(rejected.isError, true);
 	assert.match(rejected.content[0].text, /actively claimed by another actor/);
+});
+
+test("a ledger the extension initialized passes tl doctor and works with CLI-created tasks", async (t) => {
+	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-interop-init-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	const { tools, commands } = registerExtension();
+	const notices = [];
+	const ctx = {
+		cwd, hasUI: false, signal: undefined, sessionManager: { getSessionId: () => SESSION },
+		ui: { confirm: async () => true, notify: (message, level) => notices.push({ message, level }) },
+	};
+
+	await commands.get("tl-init").handler("", ctx);
+
+	assert.deepEqual(notices.map(({ level }) => level), ["info"], JSON.stringify(notices));
+	assert.deepEqual(cliJson(cwd, "doctor"), []);
+	const created = cliJson(cwd, "create", "--title", "Add SSO configuration", "--priority", "high").id;
+	const found = await tools.get("tl_find").execute("interop", {}, undefined, undefined, ctx);
+	assert.deepEqual(found.details.ids, [created]);
+	cli(cwd, "claim", created, "--actor", "terminal:alice");
+	assert.equal(cliJson(cwd, "show", created).status, "in_progress");
+	assert.deepEqual(cliJson(cwd, "doctor"), []);
 });

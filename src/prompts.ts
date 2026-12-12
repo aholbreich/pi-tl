@@ -55,7 +55,7 @@ export function buildTriagePrompt(): string {
 	return `Perform a task ledger triage review.
 
 Process:
-1. Use tl_find with view all to get a full picture of every task in the ledger.
+1. Use tl_find with view open (and offset to page through long lists) to see every unfinished task; use view all only when finished work matters.
 2. For blocked and pending_human tasks, read each with tl_task (history: true) to understand why.
 3. Identify:
    - Duplicate or overlapping tasks that should be merged or refined.

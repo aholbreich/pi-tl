@@ -60,7 +60,7 @@ The agent works with the ledger through six workflow tools backed by the SDK; th
 
 | Tool | Purpose |
 | --- | --- |
-| `tl_find` | List ready (default), active, blocked, pending, stale or all tasks, optionally filtered by text; never changes anything |
+| `tl_find` | List ready (default), active, blocked, pending, stale, open (unfinished) or all tasks, optionally filtered by text and paged; never changes anything |
 | `tl_task` | Read one task with its notes and, optionally, its event history |
 | `tl_claim` | Claim or renew a task for this Pi session; if the claim is rejected, the agent must not start |
 | `tl_update` | Add a progress note and/or change the status: done, released, blocked, unblocked, pending_human (ask a question), resolved, cancelled |
@@ -71,7 +71,7 @@ Writes are recorded with the actor `pi:<session-id>`, so claims and notes show w
 
 ## Commands
 
-The board and summary overlay are interactive-terminal features. Agent tools keep color disabled for clean JSON/model output.
+The board and summary overlay are interactive-terminal features.
 
 - `/tl-capture [rough todos]` - open an editor, then ask the agent to refine the captured todos into tasks; task creation requires approval
 - `/tl-triage` - ask the agent to review duplicates, gaps, stale work, and missing dependencies; propose changes without applying them until approved
@@ -136,15 +136,16 @@ npm test              # unit/integration tests via node:test
 npm run test:bdd      # Cucumber features
 npm run test:all      # node:test followed by Cucumber
 npm run test:package  # pack, install and load the extension in Pi
+npm run test:interop  # with tl on PATH: interoperability with the Go CLI
 ```
 
 Lint uses TypeScript's type information to flag ignored promises, promises used where a boolean or void callback is expected, and `await` on non-promises. `eslint-plugin-sonarjs` adds its recommended rules for likely bugs and hard-to-follow code, such as functions above a cognitive complexity of 15; split those into smaller functions. All findings are errors, so they block `npm run check`, CI and releases. Lint does not format files or run the extension.
 
 ### Push and pull request checks
 
-Every branch push, pull request and release tag runs `npm ci` and `npm run verify` on Node 24. Any failure blocks, including Knip findings, and a failing tag is not published.
+Every branch push, pull request and release tag runs `npm ci` and `npm run verify` on Node 24. A separate `go-interop` job, also run before publishing a tag, builds the pinned `tl` CLI and runs `npm run test:interop`: the CLI and the extension work on the same ledgers, and their claims exclude each other. Any failure blocks, including Knip findings, and a failing tag is not published.
 
-The package smoke test needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and checks that Pi loads it and that `/tl-board` reads a temporary empty ledger. It doesn't call a model or run `tl`.
+The package smoke test needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and, with an empty `PATH`, runs `/tl-init`, `/tl-board` and the agent tools through creating, linking, claiming, noting, handing off, closing and reading history. It doesn't call a model or run `tl`.
 
 CodeQL scans pull requests and `main` for security problems. Dependabot proposes weekly npm and GitHub Actions updates.
 
@@ -155,7 +156,7 @@ Run `npm run arch` locally. It scans `src/` without running Pi and fails `npm ru
 `.dependency-cruiser.cjs` defines rules as `from` (importer) and `to` (imported module) pairs:
 
 - Extension modules must not form import cycles, even through intermediate files.
-- Pure logic (`args.ts`, `board-sections.ts`, `board-state.ts`, `keys.ts`, `prompts.ts`, `tasks.ts`, `text.ts`) may import one another, but not UI, Pi, Node, or other modules. Add new pure modules to the `PURE` pattern.
+- Pure logic (`board-sections.ts`, `board-state.ts`, `keys.ts`, `prompts.ts`, `tasks.ts`, `text.ts`) may import one another, but not UI, Pi, Node, or other modules. Add new pure modules to the `PURE` pattern.
 - Only `ledger-service.ts` and `ledger-feedback.ts` import the ledger SDK. Board, summary, commands and agent tools share one `LedgerService` per Pi session.
 - Ledger access (`ledger-*.ts`) must not import UI modules.
 - `board-view.ts` only renders: `board.ts` loads the data and `board-state.ts` handles keys, selection and scrolling.
@@ -169,7 +170,7 @@ npm run knip                             # full report; nonzero if issues found
 npm run knip -- --files                  # files unreachable from known entry points
 npm run knip -- --exports                # unused exports and exported types
 npm run knip -- --dependencies           # dependency and import-resolution issues
-npm run knip -- --trace-export runTl     # investigate one export
+npm run knip -- --trace-export formatTask  # investigate one export
 ```
 
 Knip follows imports from entry points instead of executing code. `knip.json` includes Pi's manifest entry point, Node tests, and Cucumber steps. An **unused export** can still be used inside its own file: the fix may be to remove `export`, not the implementation. An **unused dependency** is declared but has no detected consumer; an **unlisted dependency** is referenced without being declared. An **unresolved import** points to something Knip can't find. These are review leads, not proof that deletion is safe. Tests call `loadTlModule(name)` dynamically, so Knip cannot see exports used only by tests: mark those with a `@testonly` JSDoc tag. Search for the symbol and check runtime entry points before editing; rerun tests and the package smoke test afterward. No automatic fixes run in CI.

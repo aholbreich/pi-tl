@@ -38,6 +38,7 @@ interface ActionsWorld {
 		widget: WidgetFactory | undefined;
 		decision: { confirm: boolean; reason: string; choices: string[] };
 		details: string;
+		menus: Array<{ title: string; options: string[] }>;
 	};
 }
 
@@ -58,6 +59,7 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 		widget: undefined,
 		decision: { confirm: true, reason: "", choices: [] },
 		details: "",
+		menus: [],
 	};
 	const pi = {
 		on: (event: string, handler: Handler) => { if (event === "session_start") state.sessionStart = handler; },
@@ -88,7 +90,8 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 			},
 			input: async () => state.decision.reason,
 			// Each select answers with the next scripted choice; menus list the edits on offer.
-			select: async (_title: string, options: string[]) => {
+			select: async (title: string, options: string[]) => {
+				state.menus.push({ title, options });
 				const wanted = state.decision.choices.shift();
 				return options.find((option) => wanted !== undefined && option.startsWith(wanted));
 			},
@@ -131,6 +134,11 @@ Given("the task {string} is waiting for the answer to {string}", async function 
 	await setUp(this, { id, status: "pending_human", question });
 });
 
+Given("the task {string} is claimed by {string}", async function (this: ActionsWorld, id: string, actor: string) {
+	await setUp(this, { id });
+	await (await openLedger(actions(this).cwd)).claim(id, { actor });
+});
+
 Given("{string} has a recorded {string} event", function (this: ActionsWorld, id: string, event: string) {
 	// Fixture task files carry no history, so record the event a real ledger would hold.
 	const record = { time: "2025-01-01T00:00:00Z", event, task_id: id, actor: "test-suite" };
@@ -163,6 +171,10 @@ async function editOnBoard(world: ActionsWorld, id: string, decision: Partial<Ac
 
 When("the developer answers {string} for {string} on the board", async function (this: ActionsWorld, answer: string, id: string) {
 	await editOnBoard(this, id, { choices: ["Answer"], reason: answer });
+});
+
+When("the developer opens the edit menu of {string} on the board", async function (this: ActionsWorld, id: string) {
+	await editOnBoard(this, id, {});
 });
 
 When("the developer closes {string} on the board", async function (this: ActionsWorld, id: string) {
@@ -300,8 +312,29 @@ Then("the task {string} is done", async function (this: ActionsWorld, id: string
 	assert.equal((await readTask(this, id)).status, "done");
 });
 
+Then("the board does not offer to close {string}", function (this: ActionsWorld, id: string) {
+	const [menu] = actions(this).menus;
+	assert.ok(menu?.title.includes(id), "the edit menu was shown");
+	assert.ok(menu.options.length > 0, "other edits stay available");
+	assert.ok(!menu.options.some((option) => option.startsWith("Close")), JSON.stringify(menu.options));
+});
+
+Then("the board explains that {string} is claimed by {string}", function (this: ActionsWorld, id: string, actor: string) {
+	const [menu] = actions(this).menus;
+	assert.match(menu!.title, new RegExp(`${id} is claimed by ${actor} until \\S+`));
+});
+
+Then("the task {string} is still in progress", async function (this: ActionsWorld, id: string) {
+	assert.equal((await readTask(this, id)).status, "in_progress");
+});
+
 Then("the task {string} has priority {string}", async function (this: ActionsWorld, id: string, priority: string) {
 	assert.equal((await readTask(this, id)).priority, priority);
+});
+
+Then("the ledger history records {string} closed by {string}", async function (this: ActionsWorld, id: string, actor: string) {
+	const events = await (await openLedger(actions(this).cwd)).history(id);
+	assert.equal(events.find((event) => event.event === "closed")?.actor, actor);
 });
 
 Then("the details show the {string} event of {string}", function (this: ActionsWorld, event: string, id: string) {
