@@ -157,11 +157,11 @@ Then("the task {string} is in progress and claimed by {string}", async function 
 	assert.equal(task.claim?.actor, actor);
 });
 
-Then("the agent is asked to implement {string} as {string}", function (this: ActionsWorld, id: string, actor: string) {
+Then("the agent is asked to implement {string} that Pi already claimed", function (this: ActionsWorld, id: string) {
 	const { sentMessages } = actions(this);
 	assert.equal(sentMessages.length, 1);
 	assert.match(sentMessages[0]!, new RegExp(`^Implement task ${id}\\.`));
-	assert.ok(sentMessages[0]!.includes(`--actor ${actor}`));
+	assert.ok(sentMessages[0]!.includes(`Pi already claimed ${id} for this session`));
 });
 
 Then("the task summary shows {string} as active", function (this: ActionsWorld, id: string) {

@@ -1,51 +1,48 @@
 /** What the user can ask the agent to do with a task. */
 export type WorkflowAction = "implement" | "refine" | "review" | "plan";
 
-/** Agent identity for delegated work; `claimed` means Pi already claimed the task as this actor. */
-export type WorkflowActor = { actor: string; claimed?: boolean };
-
-export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction, identity?: WorkflowActor): string {
+/** `claimed`: Pi already claimed the task for this session before sending the request. */
+export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction, options: { claimed?: boolean } = {}): string {
 	if (action === "implement") {
-		const actor = identity ? ` --actor ${identity.actor}` : "";
-		const claim = identity?.claimed
-			? `Pi already claimed ${id} as ${identity.actor}. Use --actor ${identity.actor} for every tl command that changes this task, including tl claim ${id}${actor} to renew the lease.`
-			: `Claim the task with tl claim ${id}${actor} before editing.`;
+		const claim = options.claimed
+			? `Pi already claimed ${id} for this session; tl_claim ${id} renews the lease if the work takes long.`
+			: `Claim the task with tl_claim before editing; if the claim is rejected, stop and report it.`;
 		return `Implement task ${id}.
 
 Workflow:
-1. Inspect context with tl show ${id} and tl history ${id}.
+1. Read the task with tl_task (history: true).
 2. ${claim}
 3. When it's not a trivial new feature task, create a new BDD feature first.
 4. Make focused changes for the task.
 5. Run relevant verification.
-6. Add tl note ${id}${actor} -m "..." with meaningful progress/test results.
-7. Close with tl close ${id}${actor} only when done and verified; otherwise use tl block, tl pending, tl cancel, or tl release as appropriate.`;
+6. Record meaningful progress and test results with tl_update (note).
+7. Set status done with tl_update only when done and verified; otherwise hand off with status blocked, pending_human or released.`;
 	}
 
 	if (action === "refine") {
 		return `Refine task ${id}.
 
-Review tl show ${id} and tl history ${id}. Improve title/body/priority/type/tags if useful. Present proposed refinements first if anything is ambiguous; then use tl refine for accepted changes. Do not edit repository files for this action.`;
+Read it with tl_task (history: true). Improve title, description, priority, type, tags, references or dependencies if useful. Present proposed refinements first if anything is ambiguous; then apply accepted changes with tl_refine. Do not edit repository files for this action.`;
 	}
 
 	if (action === "review") {
 		return `Review task ${id} for completeness and readiness.
 
-Inspect tl show ${id} and tl history ${id}. Look for missing acceptance criteria, blockers, duplicates, unclear scope, or stale context. Summarize findings and recommended next steps. Do not edit files or change the task unless asked.`;
+Read it with tl_task (history: true). Look for missing acceptance criteria, blockers, duplicates, unclear scope, or stale context. Summarize findings and recommended next steps. Do not edit files or change the task unless asked.`;
 	}
 
 	return `Plan implementation for task ${id}.
 
-Inspect tl show ${id} and tl history ${id}. Produce a concise implementation plan, likely files/areas to inspect, risks, and verification steps. Do not claim the task or edit files yet.`;
+Read it with tl_task (history: true). Produce a concise implementation plan, likely files/areas to inspect, risks, and verification steps. Do not claim the task or edit files yet.`;
 }
 
 export function buildCapturePrompt(todos: string): string {
-	return `Please turn these rough todos into clean tl task ledger tasks.
+	return `Please turn these rough todos into clean task ledger tasks.
 
 Process:
 1. Review the rough todos below.
 2. Deduplicate overlapping items and split unrelated work into separate tasks.
-3. Infer clear titles, descriptions, priorities, types, and useful tags. 
+3. Infer clear titles, descriptions, priorities, types, useful tags and dependencies between the new tasks.
 4. Present the cleaned task list for confirmation before creating tasks if anything is ambiguous or if more than 5 tasks would be created.
 5. After confirmation, use tl_create with the approved tasks. Do not create tasks silently.
 
@@ -58,8 +55,8 @@ export function buildTriagePrompt(): string {
 	return `Perform a task ledger triage review.
 
 Process:
-1. Use tl list --all to get a full picture of every task in the ledger.
-2. For blocked and pending_human tasks, inspect each with tl show and tl history to understand why.
+1. Use tl_find with view all to get a full picture of every task in the ledger.
+2. For blocked and pending_human tasks, read each with tl_task (history: true) to understand why.
 3. Identify:
    - Duplicate or overlapping tasks that should be merged or refined.
    - Gaps: behaviours, workflows, or error cases that have zero task coverage.

@@ -9,7 +9,7 @@ Feature: Task changes from Pi
     And the tl CLI is unavailable
     When the developer asks the agent to implement the top ready task
     Then the task "task-login" is in progress and claimed by "pi:session-7f3a"
-    And the agent is asked to implement "task-login" as "pi:session-7f3a"
+    And the agent is asked to implement "task-login" that Pi already claimed
     And the task summary shows "task-login" as active
 
   Scenario: A rejected claim does not start implementation

@@ -1,6 +1,6 @@
 # Agent tool surface (task-ibg proposal)
 
-Status: **proposal, awaiting approval**. Workflows: `features/agent-ledger-tools.feature`.
+Status: **approved 2026-12-12 and implemented** (decisions below accepted as proposed). Workflows: `features/agent-ledger-tools.feature`.
 
 Today the agent uses the `tl` CLI through bash, guided by the system prompt, plus one tool, `tl_bulk_create`.
 After migration the agent uses Pi tools backed by the session `LedgerService`. The tools set the actor

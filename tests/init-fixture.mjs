@@ -6,30 +6,24 @@ import { loadTlModule } from "./helpers.mjs";
 
 /**
  * Drives /tl-init against a real temporary directory and the real SDK.
- * The tl CLI is faked only for its version probe; any other CLI call is recorded as a violation.
+ * The extension must never run a process, so pi.exec fails the test.
  */
 export function createInitFixture(options = {}) {
 	const root = mkdtempSync(join(tmpdir(), "pi-tl-init-"));
 	const cwd = options.child ? join(root, "packages", "worker") : root;
 	if (options.child) mkdirSync(cwd, { recursive: true });
 	const ledger = join(cwd, ".tl");
-	const calls = [];
+	const execCalls = [];
 	const notifications = [];
 	const confirmations = [];
-	const statuses = [];
 	const commands = new Map();
 	let refreshCount = 0;
 	const pi = {
 		registerCommand: (name, command) => commands.set(name, command),
 		registerShortcut: () => {},
-		exec: async (command, args, execOptions) => {
-			calls.push({ command, args, options: execOptions });
-			if (command !== "tl" || !args.includes("--version")) throw new Error(`unexpected CLI call: ${command} ${args.join(" ")}`);
-			if (options.missing) throw new Error("spawn tl ENOENT");
-			return {
-				code: options.versionCode ?? 0,
-				stdout: `tl version ${options.version ?? "0.9.0"}\n`, stderr: "",
-			};
+		exec: async (command, args) => {
+			execCalls.push({ command, args });
+			throw new Error(`unexpected process: ${command} ${args.join(" ")}`);
 		},
 	};
 	const ctx = {
@@ -40,18 +34,20 @@ export function createInitFixture(options = {}) {
 				return options.confirm ?? true;
 			},
 			notify: (message, level) => notifications.push({ message, level }),
-			setStatus: (key, value) => statuses.push({ key, value }),
+			setStatus: () => {},
 		},
 	};
 	const { LedgerService } = loadTlModule("ledger-service.ts");
 	loadTlModule("commands.ts").registerTlCommands(pi, new LedgerService(), async () => { refreshCount++; });
 	return {
-		calls, notifications, confirmations, statuses, ctx, cwd,
-		run: () => commands.get("tl-init").handler("", ctx),
+		execCalls, notifications, confirmations, ctx, cwd,
+		run: (confirm) => {
+			if (confirm !== undefined) options.confirm = confirm;
+			return commands.get("tl-init").handler("", ctx);
+		},
 		initialized: () => existsSync(join(ledger, "config.yaml")),
-		makeLedger: () => initLedger(root),
+		makeParentLedger: () => initLedger(root),
 		blockLedgerPath: () => writeFileSync(ledger, "not a directory"),
-		unexpectedCliCalls: () => calls.filter((call) => !call.args.includes("--version")),
 		refreshCount: () => refreshCount,
 		cleanup: () => rmSync(root, { recursive: true, force: true }),
 	};

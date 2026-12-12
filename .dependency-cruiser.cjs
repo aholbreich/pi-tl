@@ -16,7 +16,7 @@ module.exports = {
     },
     {
       name: 'ledger-access-does-not-know-ui', severity: 'error',
-      from: { path: '^src/(cli|ledger-[a-z]+)\\.ts$' },
+      from: { path: '^src/ledger-[a-z]+\\.ts$' },
       to: { path: '^src/(agent-tools|board.*|commands|index|task-summary-overlay)\\.ts$' },
     },
     {
@@ -29,11 +29,11 @@ module.exports = {
       name: 'board-view-only-renders', severity: 'error',
       comment: 'Load data in board.ts and keep state changes in board-state.ts.',
       from: { path: '^src/board-view\\.ts$' },
-      to: { path: '^src/(board|cli|commands|index|ledger-[a-z]+)\\.ts$' },
+      to: { path: '^src/(board|commands|index|ledger-[a-z]+)\\.ts$' },
     },
     {
       name: 'no-direct-child-process', severity: 'error',
-      comment: 'Use the Pi process adapter in cli.ts for cancellation and timeouts.',
+      comment: 'The extension works through the ledger SDK and runs no processes.',
       from: { path: '^src/' },
       to: { path: '^(node:)?child_process$' },
     },

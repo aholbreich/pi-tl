@@ -28,7 +28,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 		return {
 			systemPrompt:
 				event.systemPrompt +
-				"\n\nA task ledger exists in this repository. Agent workflows require the `tl` CLI on PATH. Use `tl ready --json` before selecting queued work; when Pi delegates a task to you, use the actor it names (`pi:<session-id>`) for tl commands that change that task; inspect with `tl show <id>` and `tl history <id>`; claim with `tl claim <id>` before editing; add progress with `tl note`; finish with `tl close`, `tl block`, `tl pending`, `tl cancel`, or `tl release` as appropriate. Use `tl_create` only for tasks the user approved.",
+				"\n\nA task ledger exists in this repository. Use the tl_* tools for it: tl_find before choosing work, tl_task to read a task, tl_claim before editing, tl_update for progress notes and status changes, tl_create for user-approved new tasks, and tl_refine to edit tasks. Do not run the tl CLI for ledger changes: the tools record this session as the actor, and the CLI may not share their lock.",
 		};
 	});
 
@@ -67,7 +67,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 				await overlay.refresh(ctx);
 				return;
 			}
-			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "implement", { actor, claimed: true }), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "implement", { claimed: true }), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 			ctx.ui.notify(`Claimed ${id} and sent implement request to the agent.`, "info");
 			await overlay.refresh(ctx);
 		},

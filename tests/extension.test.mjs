@@ -110,6 +110,8 @@ test("before_agent_start discovers a parent ledger asynchronously", async (t) =>
 
 	assert.match(result.systemPrompt, /^Base prompt/);
 	assert.match(result.systemPrompt, /task ledger exists/i);
+	assert.match(result.systemPrompt, /tl_find.*tl_task.*tl_claim.*tl_update.*tl_create.*tl_refine/s);
+	assert.match(result.systemPrompt, /Do not run the tl CLI/);
 });
 
 test("Alt+T toggles the live task ledger overlay", async (t) => {
@@ -168,7 +170,8 @@ test("Alt+i claims the top ready task as this session's agent and sends the impl
 	assert.equal(task.claim.actor, "pi:session-7f3a");
 	assert.equal(sentMessages.length, 1);
 	assert.match(sentMessages[0].message, /Implement task task-top/);
-	assert.match(sentMessages[0].message, /--actor pi:session-7f3a/);
+	assert.match(sentMessages[0].message, /Pi already claimed task-top for this session/);
+	assert.doesNotMatch(sentMessages[0].message, /\btl (claim|show|note|close)\b/);
 	assert.deepEqual(notifications.at(-1), { message: "Claimed task-top and sent implement request to the agent.", level: "info" });
 });
 
@@ -332,7 +335,7 @@ test("tl-capture sends rough todos to the agent without creating tasks", async (
 
 	assert.equal(sentMessages.length, 1);
 	assert.equal(sentMessages[0].options, undefined);
-	assert.match(sentMessages[0].message, /Please turn these rough todos into clean tl task ledger tasks/);
+	assert.match(sentMessages[0].message, /Please turn these rough todos into clean task ledger tasks/);
 	assert.match(sentMessages[0].message, /fix docs/);
 	assert.match(sentMessages[0].message, /triage flaky tests high/);
 	assert.match(sentMessages[0].message, /tl_create/);
@@ -373,7 +376,7 @@ test("tl-board opens keyboard navigable overlay and sends selected action", asyn
 	assert.doesNotMatch(rendered.join("\n"), /\/open/);
 	assert.equal(sentMessages.length, 1);
 	assert.match(sentMessages[0].message, /Implement task task-board/);
-	assert.match(sentMessages[0].message, /tl claim task-board --actor pi:session-7f3a/);
+	assert.match(sentMessages[0].message, /Claim the task with tl_claim before editing/);
 	assert.deepEqual(notifications, [{ message: "Sent implement request for task-board to the agent.", level: "info" }]);
 });
 
@@ -589,4 +592,18 @@ test("unsupported ledgers stop triage and task creation with the same recovery g
 	assert.equal(notices[0][1], "error");
 	assert.match(result.content[0].text, /unsupported ledger.*do not reinitialize/i);
 	assert.deepEqual(result.details.created, [undefined]);
+});
+
+test("agent prompts guide the agent to the ledger tools, not CLI commands", () => {
+	const prompts = loadTlModule("prompts.ts");
+	const texts = [
+		...["implement", "refine", "review", "plan"].map((action) => prompts.buildTaskWorkflowPrompt("task-a1b", action)),
+		prompts.buildTaskWorkflowPrompt("task-a1b", "implement", { claimed: true }),
+		prompts.buildCapturePrompt("- fix login"),
+		prompts.buildTriagePrompt(),
+	];
+	for (const text of texts) {
+		assert.match(text, /\btl_(task|create|find)\b/);
+		assert.doesNotMatch(text, /\btl (list|ready|show|history|claim|note|close|block|pending|cancel|release|refine|create)\b/);
+	}
 });

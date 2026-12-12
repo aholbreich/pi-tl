@@ -1,8 +1,8 @@
 # @aholbreich/pi-tl
 
-Pi extension package for [`tl`](https://github.com/aholbreich/tl), the Git-native TaskLedger CLI.
+Pi extension package for [task ledgers](https://github.com/aholbreich/tl-spec): Git-native `.tl/` task tracking, compatible with the [`tl`](https://github.com/aholbreich/tl) CLI.
 
-The board, summary, commands, shortcuts and agent tools read and write `.tl/` through the bundled TypeScript SDK and need no `tl` binary.
+The board, summary, commands, shortcuts and agent tools read and write `.tl/` through the bundled [TypeScript SDK](https://github.com/aholbreich/tl-sdk-typescript); the `tl` CLI is not required.
 
 ![Task Ledger modal board showing active and closed tasks](docs/images/tl-board.png)
 
@@ -11,8 +11,8 @@ The board, summary, commands, shortcuts and agent tools read and write `.tl/` th
 ## Requirements
 
 - [Pi](https://pi.dev) installed and configured with a model/provider
-- For agent workflows: `tl` 0.9.0 or newer installed separately and available on `PATH` — see [tl installation options](https://github.com/aholbreich/tl#installation-options)
-- Start Pi in a directory containing a project ledger (format version 1) or any of its subdirectories; browsing, initialization and board actions need no CLI
+- Node.js 22.19 or newer, 24 or 26 (as for the SDK)
+- Start Pi in a directory containing a project ledger (format version 1) or any of its subdirectories, or create one with `/tl-init`
 
 ## Installation
 
@@ -20,7 +20,7 @@ The board, summary, commands, shortcuts and agent tools read and write `.tl/` th
 pi install npm:@aholbreich/pi-tl
 ```
 
-This installs the extension for your user, not the `tl` CLI.
+This installs the extension for your user.
 
 For project-local installation, run this from the target repository with `-l`:
 
@@ -30,18 +30,9 @@ pi install -l npm:@aholbreich/pi-tl
 
 ### Initialize a repository
 
-After installing Pi, `tl`, and the extension:
+Start Pi in the repository root and run `/tl-init`. After confirmation it creates `.tl/` in the current directory. It never touches an existing ledger in this or a parent directory, and installs nothing. Restart Pi or run `/reload` if you installed the extension during an existing session. Accept Pi's project trust prompt for project-local packages only in repositories you trust.
 
-```sh
-cd /absolute/path/to/your-project
-tl --version                    # confirm the CLI is on PATH
-tl init                         # once per repository; creates .tl/
-pi
-```
-
-Alternatively, start Pi in the repository root and use `/tl-init`: after confirmation it creates `.tl/` in the current directory without the CLI, and never touches an existing ledger in this or a parent directory. Restart Pi or run `/reload` if you installed the extension during an existing session. Accept Pi's project trust prompt for project-local packages only in repositories you trust.
-
-Because agent workflows still use the CLI, `/tl-init` checks it even when a ledger already exists. A missing CLI produces installation guidance, versions below 0.9.0 an upgrade warning and unknown versions a compatibility warning. None of these block initialization, which still requires confirmation. A genuine prerelease such as `0.9.0-rc.1` is below the stable minimum. The CLI's Git build suffix (`0.9.0-0-db9cd9b`, meaning tag, commit count, and hash) is checked against its base release; build metadata does not affect compatibility. The command never installs software.
+A ledger created with `tl init` works the same way, and the `tl` CLI can keep working on a ledger the extension uses. Avoid running the CLI while the agent changes tasks, though: on systems where the SDK falls back to its own lock, the two do not exclude each other. The extension warns once per session when that happens.
 
 Use `/tl-capture` to collect your first tasks, then `/tl-board` to browse them. An empty ledger has no task summary to display.
 
@@ -91,7 +82,7 @@ The board and summary overlay are interactive-terminal features. Agent tools kee
 
 The summary shows actionable work above the editor. The footer shows counts, for example `tl: ○3 ▲1` (three ready, one blocked). Expired claims remain Active in the summary but appear under Stale claims on the board. Ready shortcuts skip them and target open, ready work in priority order (high to low), then by task ID.
 
-With no ledger the footer shows `tl: no ledger`; an empty ledger shows `tl: 0r`. An invalid or unsupported ledger shows `tl: !` with an explanation in the summary. These states do not depend on which CLI is installed.
+With no ledger the footer shows `tl: no ledger`; an empty ledger shows `tl: 0r`. An invalid or unsupported ledger shows `tl: !` with an explanation in the summary.
 
 The summary refreshes from the SDK on session start/reload, after every agent turn (including agent tool calls), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It does not watch external ledger edits continuously; hide and show it to refresh while idle.
 
@@ -165,9 +156,9 @@ Run `npm run arch` locally. It scans `src/` without running Pi and fails `npm ru
 - Extension modules must not form import cycles, even through intermediate files.
 - Pure logic (`args.ts`, `board-sections.ts`, `board-state.ts`, `keys.ts`, `prompts.ts`, `tasks.ts`, `text.ts`) may import one another, but not UI, Pi, Node, or other modules. Add new pure modules to the `PURE` pattern.
 - Only `ledger-service.ts` and `ledger-feedback.ts` import the ledger SDK. Board, summary, commands and agent tools share one `LedgerService` per Pi session.
-- Ledger access (`cli.ts`, `ledger-*.ts`) must not import UI modules.
+- Ledger access (`ledger-*.ts`) must not import UI modules.
 - `board-view.ts` only renders: `board.ts` loads the data and `board-state.ts` handles keys, selection and scrolling.
-- Extension code must not import Node’s `child_process` directly. Use `cli.ts` for CLI execution. This checks imports, not method calls: it cannot detect someone calling `pi.exec()` elsewhere.
+- Extension code must not import Node’s `child_process`: the extension runs no processes. This checks imports, not method calls: it cannot detect someone calling `pi.exec()`; the tests fail on any `pi.exec` call instead.
 - Imports must resolve. The configuration reads `tsconfig.json`, maps `.js` specifiers back to `.ts` sources, and includes type-only imports. External dependencies are resolved but their internals are not traversed.
 
 ### Finding unused code with Knip

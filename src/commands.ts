@@ -1,13 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openTaskLedgerBoard } from "./board.js";
 import type { LifecycleAction } from "./board-state.js";
-import { getTlVersion, isTlAvailable, isTlVersionCompatible, MIN_TL_VERSION } from "./cli.js";
 import { ledgerErrorMessage } from "./ledger-feedback.js";
-import { agentActor, type LedgerService, type Notify } from "./ledger-service.js";
+import type { LedgerService, Notify } from "./ledger-service.js";
 import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, type WorkflowAction } from "./prompts.js";
 
 const TL_BOARD_SHORTCUT = "alt+l";
-const TL_INSTALL_GUIDE = "https://github.com/aholbreich/tl#installation-options";
 
 const LIFECYCLE_ACTIONS = {
 	cancel: {
@@ -84,8 +82,6 @@ export function registerTlCommands(pi: ExtensionAPI, ledger: LedgerService, onLe
 	pi.registerCommand("tl-init", {
 		description: "Initialize task ledger in this repository after confirmation",
 		handler: async (_args, ctx) => {
-			await warnAboutAgentCli(pi, ctx);
-
 			const found = await ledger.discover(ctx.cwd);
 			if (found.kind === "error") {
 				ctx.ui.notify(found.message, "error");
@@ -103,20 +99,6 @@ export function registerTlCommands(pi: ExtensionAPI, ledger: LedgerService, onLe
 			ctx.ui.notify(`Initialized task ledger in ${ctx.cwd}.`, "info");
 		},
 	});
-}
-
-/** Initialization no longer needs the CLI, but agent workflows still do; warn without blocking. */
-async function warnAboutAgentCli(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
-	if (!await isTlAvailable(pi, ctx)) {
-		ctx.ui.notify(`Cannot run the tl CLI on PATH. The ledger can still be initialized, but agent workflows need tl ${MIN_TL_VERSION} or newer. See ${TL_INSTALL_GUIDE}`, "warning");
-		return;
-	}
-	const version = await getTlVersion(pi, ctx);
-	if (version === null) {
-		ctx.ui.notify(`Cannot verify tl version compatibility (minimum ${MIN_TL_VERSION}) for agent workflows. Initialization can still proceed. See ${TL_INSTALL_GUIDE}`, "warning");
-	} else if (!isTlVersionCompatible(version)) {
-		ctx.ui.notify(`tl ${version} is older than the supported minimum ${MIN_TL_VERSION}. Upgrade using ${TL_INSTALL_GUIDE}. Initialization can still proceed.`, "warning");
-	}
 }
 
 async function openBoardAndHandleSelection(pi: ExtensionAPI, ledger: LedgerService, ctx: ExtensionContext, onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>): Promise<void> {
@@ -175,7 +157,6 @@ async function isCancelled(ledger: LedgerService, ctx: ExtensionContext, id: str
 }
 
 function requestWorkflow(pi: ExtensionAPI, ctx: ExtensionContext, action: WorkflowAction, id: string): void {
-	const identity = action === "implement" ? { actor: agentActor(ctx.sessionManager.getSessionId()) } : undefined;
-	pi.sendUserMessage(buildTaskWorkflowPrompt(id, action, identity), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+	pi.sendUserMessage(buildTaskWorkflowPrompt(id, action), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 	ctx.ui.notify(`Sent ${action} request for ${id} to the agent.`, "info");
 }
