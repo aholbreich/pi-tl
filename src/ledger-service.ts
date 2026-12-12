@@ -11,6 +11,14 @@ export function agentActor(sessionId: string): string {
 
 export type Notify = (message: string, level: "info" | "warning" | "error") => void;
 
+export type { Ledger, LedgerEvent, Priority, Task } from "@aholbreich/tl-sdk";
+
+/** One SDK write in a multi-step change; `describe` names it in reports. */
+export type WriteStep = { describe: string; run: (ledger: Ledger) => Promise<unknown> };
+
+/** Which steps of a multi-step change happened; steps after a failure are never attempted. */
+export type StepReport = { done: string[]; failed?: { step: string; message: string }; warnings: string[] };
+
 export type LedgerDiscovery =
 	| { kind: "available" }
 	| { kind: "absent" | "error"; message: string };
@@ -64,6 +72,36 @@ export class LedgerService {
 
 	async readTask(cwd: string, id: string): Promise<Task> {
 		return (await openLedger(cwd)).readTask(id);
+	}
+
+	/** Typed read-only access for agent tools; never writes. */
+	async read<T>(cwd: string, query: (ledger: Ledger) => Promise<T>): Promise<T> {
+		return query(await openLedger(cwd));
+	}
+
+	/**
+	 * Run SDK writes in order and stop at the first failure. Each step is a
+	 * separate ledger write: completed steps stay done and are never retried.
+	 */
+	async writeSteps(cwd: string, id: string | undefined, steps: WriteStep[]): Promise<StepReport> {
+		const report: StepReport = { done: [], warnings: [] };
+		let ledger: Ledger;
+		try {
+			ledger = await openLedger(cwd);
+		} catch (error) {
+			report.failed = { step: steps[0]?.describe ?? "open ledger", message: ledgerErrorMessage(error) };
+			return report;
+		}
+		for (const step of steps) {
+			try {
+				await this.feedback.run(ledger, id, (message) => report.warnings.push(message), () => step.run(ledger));
+				report.done.push(step.describe);
+			} catch (error) {
+				report.failed = { step: step.describe, message: ledgerErrorMessage(error) };
+				break;
+			}
+		}
+		return report;
 	}
 
 	/** Create `.tl/` exactly at cwd; an existing ledger is never adopted or repaired. */
@@ -133,7 +171,8 @@ function referenceLabel(ref: string): string {
 	return ref.endsWith(".feature") && !/^[a-z][a-z0-9+.\-]*:\/\//i.test(ref) ? `${ref} (spec)` : ref;
 }
 
-function formatTask(task: Task): string {
+/** Task details in the same layout as `tl show`. */
+export function formatTask(task: Task): string {
 	return [
 		`ID: ${task.id}`, `Title: ${task.title}`, `Status: ${task.status}`, `Priority: ${task.priority}`,
 		detailList("Depends On", task.depends_on), detailList("References", task.references.map(referenceLabel)),

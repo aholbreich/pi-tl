@@ -2,7 +2,7 @@
 
 Pi extension package for [`tl`](https://github.com/aholbreich/tl), the Git-native TaskLedger CLI.
 
-The board, summary, `/tl-init` and the board and shortcut actions use the bundled TypeScript SDK; they need no `tl` binary. The agent's own ledger work still runs the `tl` CLI, which the extension does not install.
+The board, summary, commands, shortcuts and agent tools read and write `.tl/` through the bundled TypeScript SDK and need no `tl` binary.
 
 ![Task Ledger modal board showing active and closed tasks](docs/images/tl-board.png)
 
@@ -65,13 +65,18 @@ Replace `/absolute/path/to/pi-tl` with your checkout path. To keep loading the c
 
 ## Agent usage
 
-The extension intentionally does **not** mirror the full `tl` CLI as Pi agent tools. The agent should use plain `tl ...` commands directly for normal ledger work (`tl ready`, `tl show`, `tl claim`, `tl note`, `tl close`, etc.). This keeps the extension from drifting behind upstream `tl`.
+The agent works with the ledger through six workflow tools backed by the SDK; they need no `tl` CLI. Each tool covers a whole step of the workflow instead of one CLI command, which keeps the prompt small and needs fewer calls. See [the design](docs/agent-tool-surface.md).
 
-One helper remains because it adds orchestration beyond a single CLI call:
+| Tool | Purpose |
+| --- | --- |
+| `tl_find` | List ready (default), active, blocked, pending, stale or all tasks, optionally filtered by text; never changes anything |
+| `tl_task` | Read one task with its notes and, optionally, its event history |
+| `tl_claim` | Claim or renew a task for this Pi session; if the claim is rejected, the agent must not start |
+| `tl_update` | Add a progress note and/or change the status: done, released, blocked, unblocked, pending_human (ask a question), resolved, cancelled |
+| `tl_create` | Create one or more user-approved tasks in order, with tags, references and dependencies (`#N` links to the Nth task of the same batch) |
+| `tl_refine` | Edit title, description, priority, type, tags, references and dependencies |
 
-- `tl_bulk_create` - create multiple task ledger tasks sequentially from a user-approved cleaned list and report partial failures.
-
-When `.tl/` exists in the current repository, the extension nudges the agent to use the normal task ledger workflow through the `tl` CLI: ready → claim → note → close/block/pending/cancel/release.
+Writes are recorded with the actor `pi:<session-id>`, so claims and notes show which Pi session did the work. A tool that makes several changes stops at the first failure, reports what was already saved and never repeats it. Removal and initialization stay with the user (board and `/tl-init`).
 
 ## Commands
 
@@ -88,7 +93,7 @@ The summary shows actionable work above the editor. The footer shows counts, for
 
 With no ledger the footer shows `tl: no ledger`; an empty ledger shows `tl: 0r`. An invalid or unsupported ledger shows `tl: !` with an explanation in the summary. These states do not depend on which CLI is installed.
 
-The summary refreshes from the SDK on session start/reload, after every agent turn (including CLI calls and `tl_bulk_create`), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It does not watch external ledger edits continuously; hide and show it to refresh while idle.
+The summary refreshes from the SDK on session start/reload, after every agent turn (including agent tool calls), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It does not watch external ledger edits continuously; hide and show it to refresh while idle.
 
 - `Alt+T` - hide/show the summary during the current session; showing it refreshes the snapshot
 - `Alt+I` - claim the first Ready task in the cached summary for this Pi session (actor `pi:<session-id>`), then ask the agent to implement it as that actor. If the claim is rejected, for example because someone else claimed it meanwhile, nothing is sent to the agent

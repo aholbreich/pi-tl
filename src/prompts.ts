@@ -47,7 +47,7 @@ Process:
 2. Deduplicate overlapping items and split unrelated work into separate tasks.
 3. Infer clear titles, descriptions, priorities, types, and useful tags. 
 4. Present the cleaned task list for confirmation before creating tasks if anything is ambiguous or if more than 5 tasks would be created.
-5. After confirmation, use tl create for one task or tl_bulk_create for an approved batch. Do not create tasks silently.
+5. After confirmation, use tl_create with the approved tasks. Do not create tasks silently.
 
 Rough todos:
 
@@ -70,5 +70,5 @@ Process:
 4. Summarize your findings in a concise report:
    - Top 3-5 issues ranked by impact.
    - A table of every identified concern with the task id, the issue, and a suggested action.
-5. Propose concrete follow-up tasks (using tl create for new work, tl refine for existing tasks, or tl_bulk_create for an approved batch) but do NOT create or edit any tasks yet. Ask me to confirm before making changes.`;
+5. Propose concrete follow-up tasks (tl_create for new work, tl_refine for existing tasks) but do NOT create or edit any tasks yet. Ask me to confirm before making changes.`;
 }

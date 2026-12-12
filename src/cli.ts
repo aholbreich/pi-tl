@@ -6,7 +6,7 @@ const VERSION_TIMEOUT_MS = 2_000;
 /** Stable compatibility floor; development suffixes are not part of the minimum. */
 export const MIN_TL_VERSION = "0.9.0";
 
-export type TlRun = {
+type TlRun = {
 	args: string[];
 	command: string[];
 	cwd: string;
@@ -38,7 +38,7 @@ function stringifyError(error: unknown): string {
  * `pi.exec("tl", args, ...)` avoids shell parsing and lets Pi cancel/timeout the
  * process using the current turn's AbortSignal.
  */
-export async function runTl(
+async function runTl(
 	pi: ExtensionAPI,
 	ctx: Pick<ExtensionContext, "cwd" | "signal">,
 	args: string[],

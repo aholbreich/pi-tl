@@ -81,8 +81,9 @@ test("extension registers current tools, slash commands, and shortcuts", () => {
 	assert.ok(!commands.has("tl-clean"));
 	assert.ok(!commands.has("tl-history"));
 
-	assert.deepEqual([...tools.keys()], ["tl_bulk_create"]);
-	assert.equal(tools.get("tl_bulk_create").label, "tl:bulk:create");
+	assert.deepEqual([...tools.keys()], ["tl_find", "tl_task", "tl_claim", "tl_update", "tl_create", "tl_refine"]);
+	assert.deepEqual([...tools.values()].map((tool) => tool.label), ["tl:find", "tl:task", "tl:claim", "tl:update", "tl:create", "tl:refine"]);
+	assert.ok(!tools.has("tl_bulk_create"));
 	assert.equal(shortcuts.size, 5);
 	assert.equal(shortcuts.get("alt+l").description, "Open Task Ledger board");
 	assert.equal(shortcuts.get("alt+t").description, "Toggle Task Ledger overlay");
@@ -334,7 +335,7 @@ test("tl-capture sends rough todos to the agent without creating tasks", async (
 	assert.match(sentMessages[0].message, /Please turn these rough todos into clean tl task ledger tasks/);
 	assert.match(sentMessages[0].message, /fix docs/);
 	assert.match(sentMessages[0].message, /triage flaky tests high/);
-	assert.match(sentMessages[0].message, /tl create/i);
+	assert.match(sentMessages[0].message, /tl_create/);
 	assert.deepEqual(notifications, [{ message: "Sent captured todos to the agent for refinement.", level: "info" }]);
 });
 
@@ -536,69 +537,56 @@ test("tl-board shows task details inside the modal", async (t) => {
 	assert.equal(widgets.has("pi-tl"), false);
 });
 
-test("tl_bulk_create creates tasks sequentially and reports partial failures", async (t) => {
-	const calls = [];
-	const { tools } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			const title = args[args.indexOf("--title") + 1];
-			if (title === "fail me") return { code: 1, stdout: "", stderr: "boom" };
-			return { code: 0, stdout: JSON.stringify({ id: `task-${calls.length}`, title }), stderr: "" };
-		},
-	});
-	const ctx = await createLedgerFixture();
-	t.after(ctx.cleanup);
+function toolContext(cwd) {
+	return { cwd, sessionManager: { getSessionId: () => "session-7f3a" } };
+}
 
-	const result = await tools.get("tl_bulk_create").execute(
-		"tool-call",
-		{
-			actor: "tester",
-			tasks: [
-				{ title: "first", priority: "high", tags: ["a"] },
-				{ title: "fail me" },
-			],
-		},
-		undefined,
-		undefined,
-		ctx,
-	);
+test("tl_create creates tasks sequentially, reports each item, and a retry hint after a mid-batch failure", async (t) => {
+	const { tools } = registerExtension({ exec: async (_cmd, args) => assert.fail(`unexpected CLI call: ${args.join(" ")}`) });
+	const fixture = await createLedgerFixture();
+	t.after(fixture.cleanup);
 
-	assert.equal(calls.length, 2);
-	assert.deepEqual(calls[0].args, ["--color", "never", "create", "--title", "first", "--json", "--priority", "high", "--actor", "tester", "--tag", "a"]);
-	assert.deepEqual(calls[1].args, ["--color", "never", "create", "--title", "fail me", "--json", "--actor", "tester"]);
-	assert.equal(result.details.created.length, 1);
-	assert.equal(result.details.failed.length, 1);
+	const result = await tools.get("tl_create").execute("tool-call", {
+		tasks: [
+			{ title: "first", priority: "high", tags: ["a"] },
+			{ title: "" },
+			{ title: "third", depends_on: ["#1"] },
+		],
+	}, undefined, undefined, toolContext(fixture.cwd));
+
+	const ledger = await openLedger(fixture.cwd);
+	const tasks = await ledger.list();
+	assert.deepEqual(tasks.map((task) => task.title).sort(), ["first", "third"]);
+	const [first, failed, third] = result.details.created;
+	assert.match(first, /^task-/);
+	assert.equal(failed, undefined);
+	assert.equal(third.startsWith("task-"), true);
+	const firstTask = await ledger.readTask(first);
+	assert.equal(firstTask.priority, "high");
+	assert.deepEqual(firstTask.tags, ["a"]);
+	assert.equal(firstTask.created_by, "pi:session-7f3a");
+	assert.deepEqual((await ledger.readTask(third)).depends_on, [first]);
 	assert.equal(result.isError, true);
-	assert.match(result.content[0].text, /Created 1\/2 task\(s\)\./);
+	const text = result.content[0].text;
+	assert.match(text, /Created 2\/3 task\(s\)\./);
+	assert.match(text, new RegExp(`#1 first: ${first} created`));
+	assert.match(text, /#2 : not created\./);
+	assert.match(text, new RegExp(`#3 third: ${third} created, depends on ${first}`));
+	assert.match(text, /Retry only the failed or skipped tasks; do not recreate the others\./);
 });
 
-test("unsupported ledgers stop triage and bulk creation with the same recovery guidance", async t => {
+test("unsupported ledgers stop triage and task creation with the same recovery guidance", async t => {
 	const fixture = createDirectoryFixture();
 	t.after(fixture.cleanup);
 	makeUnsupportedLedger(fixture.cwd);
 	const { tools, commands } = registerExtension({ exec: assert.fail, sendUserMessage: assert.fail });
 	const notices = [];
-	const ctx = { cwd: fixture.cwd, ui: { notify: (...args) => notices.push(args) } };
+	const ctx = { ...toolContext(fixture.cwd), ui: { notify: (...args) => notices.push(args) } };
 	await commands.get("tl-triage").handler("", ctx);
-	const result = await tools.get("tl_bulk_create").execute("call", { tasks: [{ title: "Do not create" }] }, undefined, undefined, ctx);
+	const result = await tools.get("tl_create").execute("call", { tasks: [{ title: "Do not create" }] }, undefined, undefined, ctx);
 	assert.equal(result.isError, true);
+	assert.match(notices[0][0], /unsupported ledger.*do not reinitialize/i);
+	assert.equal(notices[0][1], "error");
 	assert.match(result.content[0].text, /unsupported ledger.*do not reinitialize/i);
-	assert.deepEqual(notices, [[result.content[0].text, "error"]]);
-	assert.deepEqual(result.details.created, []);
-});
-
-test("tl_bulk_create keeps color disabled by default", async (t) => {
-	const calls = [];
-	const { tools } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			return { code: 0, stdout: JSON.stringify({ id: "task-1", title: "one" }), stderr: "" };
-		},
-	});
-	const ctx = await createLedgerFixture();
-	t.after(ctx.cleanup);
-
-	await tools.get("tl_bulk_create").execute("tool-call", { tasks: [{ title: "one" }] }, undefined, undefined, ctx);
-
-	assert.deepEqual(calls[0].args, ["--color", "never", "create", "--title", "one", "--json"]);
+	assert.deepEqual(result.details.created, [undefined]);
 });

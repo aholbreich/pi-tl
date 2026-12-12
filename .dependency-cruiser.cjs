@@ -1,5 +1,5 @@
 // Plain logic: no Pi, Node, tl or rendering. Type-only imports count as well.
-const PURE = '^src/(args|board-sections|board-state|keys|prompts|tasks|text)\\.ts$';
+const PURE = '^src/(board-sections|board-state|keys|prompts|tasks|text)\\.ts$';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {

@@ -1,4 +1,4 @@
-@agent-tools @wip
+@agent-tools
 Feature: Agent task ledger tools
   As a developer delegating work to the coding agent
   I want the agent to read and change the task ledger through Pi tools
@@ -62,6 +62,6 @@ Feature: Agent task ledger tools
 
   Scenario: Agent tools work without the tl CLI
     Given the ledger contains the ready task "task-login"
-    And the tl CLI is unavailable
+    And the tl CLI is not on the PATH
     When the agent claims "task-login"
     Then "task-login" is in progress and claimed by "pi:session-7f3a"

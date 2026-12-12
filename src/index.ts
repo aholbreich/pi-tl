@@ -28,7 +28,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 		return {
 			systemPrompt:
 				event.systemPrompt +
-				"\n\nA task ledger exists in this repository. Agent workflows require the `tl` CLI on PATH. Use `tl ready --json` before selecting queued work; when Pi delegates a task to you, use the actor it names (`pi:<session-id>`) for tl commands that change that task; inspect with `tl show <id>` and `tl history <id>`; claim with `tl claim <id>` before editing; add progress with `tl note`; finish with `tl close`, `tl block`, `tl pending`, `tl cancel`, or `tl release` as appropriate. Use `tl_bulk_create` only for approved batches of multiple new tasks.",
+				"\n\nA task ledger exists in this repository. Agent workflows require the `tl` CLI on PATH. Use `tl ready --json` before selecting queued work; when Pi delegates a task to you, use the actor it names (`pi:<session-id>`) for tl commands that change that task; inspect with `tl show <id>` and `tl history <id>`; claim with `tl claim <id>` before editing; add progress with `tl note`; finish with `tl close`, `tl block`, `tl pending`, `tl cancel`, or `tl release` as appropriate. Use `tl_create` only for tasks the user approved.",
 		};
 	});
 
