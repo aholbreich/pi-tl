@@ -570,7 +570,7 @@ test("tl_create creates tasks sequentially, reports each item, and a retry hint 
 	const text = result.content[0].text;
 	assert.match(text, /Created 2\/3 task\(s\)\./);
 	assert.match(text, new RegExp(`#1 first: ${first} created`));
-	assert.match(text, /#2 : not created\./);
+	assert.match(text, /#2 \(empty title\): not created\./);
 	assert.match(text, new RegExp(`#3 third: ${third} created, depends on ${first}`));
 	assert.match(text, /Retry only the failed or skipped tasks; do not recreate the others\./);
 });

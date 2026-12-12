@@ -8,7 +8,8 @@ created_at: 2026-09-08T18:26:30Z
 updated_at: 2026-09-08T18:26:30Z
 created_by: pi-agent
 assignee: null
-depends_on: []
+depends_on:
+  - task-ne1
 claim:
   actor: null
   claimed_at: null

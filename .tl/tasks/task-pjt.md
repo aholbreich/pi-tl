@@ -5,7 +5,7 @@ status: pending_human
 priority: medium
 type: task
 created_at: 2026-09-08T18:20:17Z
-updated_at: 2026-09-08T18:20:22Z
+updated_at: 2026-12-12T15:06:57Z
 created_by: human
 assignee: null
 depends_on: []
@@ -33,3 +33,7 @@ Open questions for the human:
 - Where should it live? (the Alt+l board, the passive overlay, the footer status, or a new command?)
 
 Do not implement yet — this is a planning/refinement placeholder until the human defines the scope.
+
+## Notes
+
+- 2026-12-12T15:06:57Z [pi-agent] note: SDK review 2026-12-12: the SDK has no dependency-graph/tree API (feature-parity lists tree graph access as an API gap). A tree view in pi-tl would build the graph from list() depends_on, or needs an SDK addition first.
