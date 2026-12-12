@@ -8,5 +8,7 @@ export default {
     snippetInterface: "async-await",
   },
   paths: ["features/"],
+  // Scenarios tagged @wip specify approved-pending behavior and have no steps yet.
+  tags: "not @wip",
   publishQuiet: true,
 };
