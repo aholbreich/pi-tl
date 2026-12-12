@@ -1,4 +1,7 @@
 import { initLedger, openLedger, type ClaimResult, type Ledger, type LedgerEvent, type Task } from "@aholbreich/tl-sdk";
+import { watch, type FSWatcher } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { isMissingLedger, ledgerErrorMessage, LedgerWriteFeedback } from "./ledger-feedback.js";
 
 /** Actor for changes the developer makes directly in the Pi UI (task-3ag). */
@@ -22,6 +25,8 @@ export type StepReport = { done: string[]; failed?: { step: string; message: str
 export type LedgerDiscovery =
 	| { kind: "available" }
 	| { kind: "absent" | "error"; message: string };
+
+const WATCH_DEBOUNCE_MS = 250;
 
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
 
@@ -50,6 +55,43 @@ export class LedgerService {
 		} catch (error) {
 			return { kind: isMissingLedger(error) ? "absent" : "error", message: ledgerErrorMessage(error) };
 		}
+	}
+
+	/**
+	 * The `.tl` directory reads from cwd would use (the nearest one in cwd or a
+	 * parent), or undefined when there is none.
+	 */
+	async ledgerDir(cwd: string): Promise<string | undefined> {
+		return findLedgerDir(cwd);
+	}
+
+	/**
+	 * Call `onChange` (debounced) when the ledger in `dir` changes on disk,
+	 * including changes by other programs. Returns a stop function, or undefined
+	 * when the platform cannot watch it; callers then rely on their other refresh points.
+	 */
+	watch(dir: string, onChange: () => void, debounceMs = WATCH_DEBOUNCE_MS): (() => void) | undefined {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const fire = () => {
+			clearTimeout(timer);
+			timer = setTimeout(onChange, debounceMs);
+		};
+		const watchers: FSWatcher[] = [];
+		try {
+			// tasks/ holds every task document; the ledger root holds the config and the event journal.
+			for (const path of [join(dir, "tasks"), dir]) {
+				const watcher = watch(path, { persistent: false }, fire);
+				watcher.on("error", () => watcher.close());
+				watchers.push(watcher);
+			}
+		} catch {
+			for (const watcher of watchers) watcher.close();
+			return undefined;
+		}
+		return () => {
+			clearTimeout(timer);
+			for (const watcher of watchers) watcher.close();
+		};
 	}
 
 	/** Inventory and ready work for the passive summary; no expired-claim scan needed. */
@@ -193,4 +235,21 @@ export function formatTask(task: Task): string {
 		`Claim: ${task.claim?.actor ?? "none"}`,
 		"", task.body.replace(/^\r?\n/, ""),
 	].join("\n").trimEnd();
+}
+
+/** The `.tl` directory the SDK would open from cwd: the nearest one in cwd or a parent. */
+async function findLedgerDir(cwd: string): Promise<string | undefined> {
+	let dir: string;
+	try {
+		dir = await realpath(cwd);
+	} catch {
+		return undefined;
+	}
+	for (;;) {
+		const candidate = join(dir, ".tl");
+		if (await stat(candidate).then((entry) => entry.isDirectory(), () => false)) return candidate;
+		const parent = dirname(dir);
+		if (parent === dir) return undefined;
+		dir = parent;
+	}
 }

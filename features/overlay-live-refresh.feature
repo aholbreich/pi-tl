@@ -1,0 +1,16 @@
+@overlay-live-refresh
+Feature: Task summary follows ledger changes
+  As a developer sharing a task ledger with other tools
+  I want the task summary to update when the ledger changes outside Pi
+  So that I do not act on work someone else has already taken
+
+  Scenario: Another program claims a ready task
+    Given the task summary shows the ready task "task-login"
+    When another program claims "task-login"
+    Then the task summary soon shows "task-login" as active
+
+  Scenario: The task summary stops following the ledger after the session ends
+    Given the task summary shows the ready task "task-login"
+    And the session has ended
+    When another program claims "task-login"
+    Then the task summary no longer changes

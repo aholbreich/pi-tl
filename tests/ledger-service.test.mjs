@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { openLedger } from "@aholbreich/tl-sdk";
@@ -211,4 +212,30 @@ test("LedgerService warns about the fallback lock once per session across two wr
 	assert.equal(warnings.length, 1);
 	assert.match(warnings[0].message, /avoid concurrent writes.*CLI/);
 	assert.equal((await session.readTask(fixture.cwd, "task-two")).status, "in_progress");
+});
+
+test("LedgerService.ledgerDir finds the parent ledger the SDK would open", async (t) => {
+	const fixture = await createLedgerFixture([], { child: true });
+	t.after(fixture.cleanup);
+	const service = new LedgerService();
+	assert.equal(await service.ledgerDir(fixture.cwd), join(realpathSync(fixture.root), ".tl"));
+	assert.equal(await service.ledgerDir(tmpdir()), undefined);
+});
+
+test("LedgerService.watch reports a burst of ledger changes once and stops cleanly", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-a01" }, { id: "task-a02" }]);
+	t.after(fixture.cleanup);
+	const service = new LedgerService();
+	let calls = 0;
+	const stop = service.watch(await service.ledgerDir(fixture.cwd), () => calls++, 50);
+	assert.equal(typeof stop, "function");
+	const ledger = await openLedger(fixture.cwd);
+	await ledger.claim("task-a01", { actor: "terminal:alice" });
+	await ledger.claim("task-a02", { actor: "terminal:alice" });
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	assert.equal(calls, 1);
+	stop();
+	await ledger.release("task-a01", { actor: "terminal:alice" });
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	assert.equal(calls, 1);
 });

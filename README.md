@@ -84,7 +84,7 @@ The summary shows actionable work above the editor. The footer shows counts, for
 
 With no ledger the footer shows `tl: no ledger`; an empty ledger shows `tl: 0r`. An invalid or unsupported ledger shows `tl: !` with an explanation in the summary.
 
-The summary refreshes from the SDK on session start/reload, after every agent turn (including agent tool calls), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It does not watch external ledger edits continuously; hide and show it to refresh while idle.
+The summary refreshes from the SDK on session start/reload, after every agent turn (including agent tool calls), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It also watches the ledger directory and refreshes shortly after changes made outside Pi, for example by the `tl` CLI, another session or a `git pull`. Where the platform cannot watch the directory, hide and show the summary to refresh while idle.
 
 - `Alt+T` - hide/show the summary during the current session; showing it refreshes the snapshot
 - `Alt+I` - claim the first Ready task in the cached summary for this Pi session (actor `pi:<session-id>`), then ask the agent to implement it as that actor. If the claim is rejected, for example because someone else claimed it meanwhile, nothing is sent to the agent

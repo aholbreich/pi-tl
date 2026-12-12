@@ -1,0 +1,66 @@
+import { After, Given, Then, When } from "@cucumber/cucumber";
+import { openLedger } from "@aholbreich/tl-sdk";
+import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { LedgerService } from "../../src/ledger-service.js";
+import { TaskLedgerOverlay } from "../../src/task-summary-overlay.js";
+import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
+
+/** Longer than the watcher's debounce, so a missing refresh is not just a late one. */
+const SETTLE_MS = 600;
+
+type Live = {
+	cwd: string;
+	cleanup: () => void;
+	overlay: TaskLedgerOverlay;
+	statuses: string[];
+};
+
+interface LiveWorld { live: Live }
+
+const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+
+Given("the task summary shows the ready task {string}", async function (this: LiveWorld, id: string) {
+	const fixture = await createLedgerFixture([{ id, title: "Sign in with SSO" }]);
+	const statuses: string[] = [];
+	const overlay = new TaskLedgerOverlay(new LedgerService());
+	this.live = { cwd: fixture.cwd, cleanup: fixture.cleanup, overlay, statuses };
+	await overlay.refresh({
+		cwd: fixture.cwd,
+		signal: undefined,
+		hasUI: true,
+		ui: {
+			theme,
+			setStatus: (_key: string, value: string) => statuses.push(value),
+			setWidget: () => {},
+		} as unknown as ExtensionUIContext,
+	} as Parameters<TaskLedgerOverlay["refresh"]>[0]);
+	assert.equal(statuses.at(-1), "tl: ○1");
+});
+
+Given("the session has ended", function (this: LiveWorld) {
+	this.live.overlay.dispose();
+});
+
+When("another program claims {string}", async function (this: LiveWorld, id: string) {
+	const result = await (await openLedger(this.live.cwd)).claim(id, { actor: "terminal:alice" });
+	assert.notEqual(result.kind, "rejected");
+});
+
+Then("the task summary soon shows {string} as active", async function (this: LiveWorld, _id: string) {
+	const deadline = Date.now() + 5_000;
+	while (this.live.statuses.at(-1) !== "tl: ◐1" && Date.now() < deadline) await delay(25);
+	assert.equal(this.live.statuses.at(-1), "tl: ◐1");
+});
+
+Then("the task summary no longer changes", async function (this: LiveWorld) {
+	const before = this.live.statuses.length;
+	await delay(SETTLE_MS);
+	assert.equal(this.live.statuses.length, before);
+});
+
+After({ tags: "@overlay-live-refresh" }, function (this: LiveWorld) {
+	this.live?.overlay.dispose();
+	this.live?.cleanup();
+});

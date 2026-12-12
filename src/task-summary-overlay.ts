@@ -47,6 +47,9 @@ export class TaskLedgerOverlay {
 	// after the await so a newer refresh won't be overwritten.
 	private refreshSerial = 0;
 	private hidden = false;
+	/** Refreshes on ledger changes made outside Pi; replaced when the ledger directory changes. */
+	private watcher: { dir: string; stop: () => void } | undefined;
+	private lastCtx: Parameters<TaskLedgerOverlay["refresh"]>[0] | undefined;
 
 	constructor(private readonly ledger: LedgerService) {}
 
@@ -72,9 +75,11 @@ export class TaskLedgerOverlay {
 		if (!ctx.hasUI) return;
 		this.setContext(ctx);
 
+		this.lastCtx = ctx;
 		const serial = ++this.refreshSerial;
 		const next = await this.loadSnapshot(ctx.cwd);
 		if (serial !== this.refreshSerial) return;
+		await this.watchLedger(ctx.cwd, serial);
 		if (!next) {
 			this.snapshot = EMPTY_SNAPSHOT;
 			this.uiCtx?.setStatus("pi-tl", this.uiCtx.theme.fg("dim", "tl: no ledger"));
@@ -110,9 +115,25 @@ export class TaskLedgerOverlay {
 
 	dispose(): void {
 		++this.refreshSerial;
+		this.watcher?.stop();
+		this.watcher = undefined;
+		this.lastCtx = undefined;
 		this.snapshot = EMPTY_SNAPSHOT;
 		this.hide();
 		this.uiCtx = undefined;
+	}
+
+	/** Keep one watcher on the ledger the summary shows; drop it once the ledger is gone. */
+	private async watchLedger(cwd: string, serial: number): Promise<void> {
+		const dir = await this.ledger.ledgerDir(cwd);
+		if (serial !== this.refreshSerial || dir === this.watcher?.dir) return;
+		this.watcher?.stop();
+		this.watcher = undefined;
+		if (!dir) return;
+		const stop = this.ledger.watch(dir, () => {
+			if (this.lastCtx) void this.refresh(this.lastCtx);
+		});
+		if (stop) this.watcher = { dir, stop };
 	}
 
 	firstReadyTaskId(): string | undefined {
