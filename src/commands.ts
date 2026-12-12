@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { openTaskLedgerBoard } from "./board.js";
 import type { LifecycleAction } from "./board-state.js";
 import { getTlVersion, isTlAvailable, isTlVersionCompatible, MIN_TL_VERSION, runBoardWrite, runTl } from "./cli.js";
-import { hasLedger } from "./ledger.js";
+import { discoverLedger } from "./ledger.js";
 import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, type WorkflowAction } from "./prompts.js";
 
 const TL_BOARD_SHORTCUT = "alt+l";
@@ -61,8 +61,9 @@ export function registerTlCommands(pi: ExtensionAPI, onLedgerChanged?: (ctx: Ext
 	pi.registerCommand("tl-triage", {
 		description: "Ask the agent to triage the task ledger for duplicates, gaps, stale items, and missing dependencies",
 		handler: async (_args, ctx) => {
-			if (!await hasLedger(ctx)) {
-				ctx.ui.notify("No task ledger found. Run /tl-init first.", "info");
+			const ledger = await discoverLedger(ctx);
+			if (ledger.kind !== "available") {
+				ctx.ui.notify(ledger.message, ledger.kind === "absent" ? "info" : "error");
 				return;
 			}
 
@@ -96,7 +97,12 @@ export function registerTlCommands(pi: ExtensionAPI, onLedgerChanged?: (ctx: Ext
 				ctx.ui.notify(`tl ${version} is older than the supported minimum ${MIN_TL_VERSION}. Upgrade using ${TL_INSTALL_GUIDE}. Initialization can still proceed.`, "warning");
 			}
 
-			if (await hasLedger(ctx)) {
+			const ledger = await discoverLedger(ctx);
+			if (ledger.kind === "error") {
+				ctx.ui.notify(ledger.message, "error");
+				return;
+			}
+			if (ledger.kind === "available") {
 				ctx.ui.notify("task ledger is already initialized in this repository.", "info");
 				return;
 			}

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadTlModule } from "./helpers.mjs";
@@ -7,7 +7,11 @@ import { loadTlModule } from "./helpers.mjs";
 export function createInitFixture(options = {}) {
 	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-init-"));
 	const ledger = join(cwd, ".tl");
-	if (options.existing) mkdirSync(ledger);
+	const makeLedger = () => {
+		mkdirSync(join(ledger, "tasks"), { recursive: true });
+		writeFileSync(join(ledger, "config.yaml"), "version: 1\n");
+	};
+	if (options.existing) makeLedger();
 	const calls = [];
 	const notifications = [];
 	const confirmations = [];
@@ -50,7 +54,7 @@ export function createInitFixture(options = {}) {
 		calls, notifications, confirmations, statuses, ctx,
 		run: () => commands.get("tl-init").handler("", ctx),
 		initialized: () => existsSync(ledger),
-		makeLedger: () => mkdirSync(ledger),
+		makeLedger,
 		initCalls: () => calls.filter((call) => call.args.includes("init")),
 		refreshCount: () => refreshCount,
 		cleanup: () => rmSync(cwd, { recursive: true, force: true }),

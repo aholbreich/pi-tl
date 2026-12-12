@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 import { loadJiti } from "./helpers.mjs";
 import { join } from "node:path";
-import { createLedgerFixture } from "./ledger-fixture.mjs";
+import { createDirectoryFixture, createLedgerFixture, makeUnsupportedLedger } from "./ledger-fixture.mjs";
 
 function loadExtension() {
 	const { createJiti } = loadJiti();
@@ -474,7 +474,7 @@ test("tl-board shows task details inside the modal", async (t) => {
 	assert.equal(widgets.has("pi-tl"), false);
 });
 
-test("tl_bulk_create creates tasks sequentially and reports partial failures", async () => {
+test("tl_bulk_create creates tasks sequentially and reports partial failures", async (t) => {
 	const calls = [];
 	const { tools } = registerExtension({
 		exec: async (cmd, args) => {
@@ -484,7 +484,8 @@ test("tl_bulk_create creates tasks sequentially and reports partial failures", a
 			return { code: 0, stdout: JSON.stringify({ id: `task-${calls.length}`, title }), stderr: "" };
 		},
 	});
-	const ctx = { cwd: "/repo" };
+	const ctx = await createLedgerFixture();
+	t.after(ctx.cleanup);
 
 	const result = await tools.get("tl_bulk_create").execute(
 		"tool-call",
@@ -509,7 +510,22 @@ test("tl_bulk_create creates tasks sequentially and reports partial failures", a
 	assert.match(result.content[0].text, /Created 1\/2 task\(s\)\./);
 });
 
-test("tl_bulk_create keeps color disabled by default", async () => {
+test("unsupported ledgers stop triage and bulk creation with the same recovery guidance", async t => {
+	const fixture = createDirectoryFixture();
+	t.after(fixture.cleanup);
+	makeUnsupportedLedger(fixture.cwd);
+	const { tools, commands } = registerExtension({ exec: assert.fail, sendUserMessage: assert.fail });
+	const notices = [];
+	const ctx = { cwd: fixture.cwd, ui: { notify: (...args) => notices.push(args) } };
+	await commands.get("tl-triage").handler("", ctx);
+	const result = await tools.get("tl_bulk_create").execute("call", { tasks: [{ title: "Do not create" }] }, undefined, undefined, ctx);
+	assert.equal(result.isError, true);
+	assert.match(result.content[0].text, /unsupported ledger.*do not reinitialize/i);
+	assert.deepEqual(notices, [[result.content[0].text, "error"]]);
+	assert.deepEqual(result.details.created, []);
+});
+
+test("tl_bulk_create keeps color disabled by default", async (t) => {
 	const calls = [];
 	const { tools } = registerExtension({
 		exec: async (cmd, args) => {
@@ -517,7 +533,8 @@ test("tl_bulk_create keeps color disabled by default", async () => {
 			return { code: 0, stdout: JSON.stringify({ id: "task-1", title: "one" }), stderr: "" };
 		},
 	});
-	const ctx = { cwd: "/repo" };
+	const ctx = await createLedgerFixture();
+	t.after(ctx.cleanup);
 
 	await tools.get("tl_bulk_create").execute("tool-call", { tasks: [{ title: "one" }] }, undefined, undefined, ctx);
 

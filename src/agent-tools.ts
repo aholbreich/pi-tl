@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { addOptional, addTags } from "./args.js";
 import { runTl } from "./cli.js";
+import { discoverLedger } from "./ledger.js";
 import { Priority } from "./schemas.js";
 
 type FailedCreation = {
@@ -48,6 +49,11 @@ export function registerTlTools(pi: ExtensionAPI): void {
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const created: unknown[] = [];
 			const failed: FailedCreation[] = [];
+
+			const ledger = await discoverLedger(ctx);
+			if (ledger.kind !== "available") {
+				return { content: [{ type: "text", text: ledger.message }], details: { created, failed, error: ledger.message }, isError: true };
+			}
 
 			for (const [index, task] of params.tasks.entries()) {
 				const args = ["create", "--title", task.title, "--json"];

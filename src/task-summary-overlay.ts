@@ -1,6 +1,6 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import { readSummary } from "./ledger-queries.js";
-import { isMissingLedger, ledgerErrorMessage } from "./ledger.js";
+import { isMissingLedger, ledgerErrorMessage } from "./ledger-feedback.js";
 import { renderTaskLine, type RenderedLine, type TaskSummary } from "./tasks.js";
 import { truncateText } from "./text.js";
 

@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerTlCommands } from "./commands.js";
-import { hasLedger } from "./ledger.js";
+import { discoverLedger } from "./ledger.js";
 import { TaskLedgerOverlay } from "./task-summary-overlay.js";
 import { registerTlTools } from "./agent-tools.js";
 import { runBoardWrite } from "./cli.js";
@@ -24,7 +24,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 	// Add TaskLedger guidance to the system prompt only for repositories that
 	// already contain `.tl/`. If the repo is not initialized, we stay quiet.
 	pi.on("before_agent_start", async (event, ctx) => {
-		if (!await hasLedger(ctx)) return;
+		if ((await discoverLedger(ctx)).kind !== "available") return;
 		return {
 			systemPrompt:
 				event.systemPrompt +

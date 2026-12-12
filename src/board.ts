@@ -2,7 +2,7 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { groupIntoSections, type BoardSection } from "./board-sections.js";
 import { boardEntries, BoardState, type BoardSelection } from "./board-state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./board-view.js";
-import { ledgerErrorMessage } from "./ledger.js";
+import { ledgerErrorMessage } from "./ledger-feedback.js";
 import { readInventory, showTask } from "./ledger-queries.js";
 
 const BOARD_OVERLAY_WIDTH = 80;
@@ -27,7 +27,7 @@ export async function openTaskLedgerBoard(ctx: ExtensionContext): Promise<BoardS
 
 	return ctx.ui.custom<BoardSelection | undefined>(
 		(tui, theme, _keybindings, done) =>
-			new TaskLedgerBoardComponent(tui, theme, sections, (id) => showTask(cwd, id), done),
+			new TaskLedgerBoardComponent(tui, theme, sections, (id) => showTask(cwd, id).catch(ledgerErrorMessage), done),
 		{
 			overlay: true,
 			overlayOptions: {
