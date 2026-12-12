@@ -1,7 +1,8 @@
-import { Given, Then, When } from "@cucumber/cucumber";
+import { After, Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
-import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { openTaskLedgerBoard, type TaskLedgerBoardComponent } from "../../src/board.js";
+import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
 const WIDTH = 80;
 const LONG_TITLE = "Improve task dependency visibility and explain blocked prerequisites so developers can inspect waiting work and coordinate safe implementation without opening every task detail";
@@ -34,6 +35,7 @@ interface WrapWorld {
     subject: typeof tasks[number];
     rows: string[];
     navigation: Snapshot[];
+    cleanup: () => void;
   };
 }
 
@@ -93,17 +95,9 @@ function observe(world: WrapWorld, index: number): void {
 
 Given("the task ledger board overlay is open", async function (this: WrapWorld) {
   let component: TaskLedgerBoardComponent | undefined;
-  const pi = {
-    exec: async (command: string, args: string[]) => {
-      assert.equal(command, "tl");
-      const operation = args.slice(2);
-      const inventory = operation.join(" ") === "list --all --json";
-      assert.ok(inventory || ["ready --json", "stale --json"].includes(operation.join(" ")));
-      return { code: 0, stdout: JSON.stringify(inventory ? tasks : []), stderr: "" };
-    },
-  } as ExtensionAPI;
+  const fixture = await createLedgerFixture(tasks);
   const ctx = {
-    cwd: process.cwd(), signal: undefined,
+    cwd: fixture.cwd, signal: undefined,
     ui: {
       custom: async (factory: Function) => {
         component = factory({ requestRender: () => {} }, theme, {}, () => assert.fail("board unexpectedly closed"));
@@ -112,9 +106,9 @@ Given("the task ledger board overlay is open", async function (this: WrapWorld) 
       notify: (message: string) => assert.fail(message),
     },
   } as unknown as ExtensionContext;
-  await openTaskLedgerBoard(pi, ctx);
+  await openTaskLedgerBoard(ctx);
   assert.ok(component, "expected the actual board component to open");
-  this.wrap = { component, subject: tasks[0], rows: [], navigation: [] };
+  this.wrap = { component, subject: tasks[0], rows: [], navigation: [], cleanup: fixture.cleanup };
 });
 
 Given("at least one task has a title longer than the available line width", function (this: WrapWorld) {
@@ -240,4 +234,8 @@ Then("the scroll offset is entry-based, not line-based", function (this: WrapWor
         "scrolling must preserve whole titles, not cut off continuation lines");
     }
   });
+});
+
+After({ tags: "@title-wrap" }, function (this: WrapWorld) {
+  this.wrap?.cleanup();
 });

@@ -1,34 +1,47 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { runTl } from "./cli.js";
-import type { TaskSummary } from "./tasks.js";
+import { openLedger, type Ledger, type Task } from "@aholbreich/tl-sdk";
 
-type QueryContext = Pick<ExtensionContext, "cwd" | "signal">;
+const priorityRank = { high: 0, medium: 1, low: 2 };
 
-/**
- * Run a tl query that prints a JSON task list.
- *
- * Throws when tl fails or prints anything other than a task list, so callers
- * never mistake an unreadable ledger for an empty one. tl prints `null` for
- * some empty lists.
- */
-export async function listTasks(
-	pi: ExtensionAPI,
-	ctx: QueryContext,
-	args: string[],
-	options: { timeoutMs?: number } = {},
-): Promise<TaskSummary[]> {
-	const command = `tl ${args.join(" ")}`;
-	const run = await runTl(pi, ctx, args, { ...options, parseJson: true });
-	if (run.exitCode !== 0) {
-		throw new Error(run.stderr.trim() || run.stdout.trim() || `${command} failed with exit code ${run.exitCode}`);
-	}
-	if (run.json === null) return [];
-	if (!Array.isArray(run.json)) throw new Error(`${command} returned invalid task JSON`);
-	return run.json as TaskSummary[];
+function byPriorityThenId(a: Task, b: Task): number {
+	const rank = priorityRank[a.priority] - priorityRank[b.priority];
+	if (rank !== 0 || a.id === b.id) return rank;
+	return a.id < b.id ? -1 : 1;
 }
 
-/** Human-readable task details, or the reason why tl could not show them. */
-export async function showTask(pi: ExtensionAPI, ctx: QueryContext, id: string): Promise<string> {
-	const run = await runTl(pi, ctx, ["show", id]);
-	return run.stdout.trim() || run.stderr.trim() || `tl show ${id} exited with ${run.exitCode}`;
+async function inventoryAndReady(ledger: Ledger) {
+	const [inventory, ready] = await Promise.all([ledger.list(), ledger.ready()]);
+	inventory.sort(byPriorityThenId);
+	ready.sort(byPriorityThenId);
+	return { inventory, ready };
+}
+
+/** The passive summary groups all in-progress tasks together and needs no expired-claim scan. */
+export async function readSummary(cwd: string) {
+	return inventoryAndReady(await openLedger(cwd));
+}
+
+export async function readInventory(cwd: string) {
+	const ledger = await openLedger(cwd);
+	const [tasks, stale] = await Promise.all([inventoryAndReady(ledger), ledger.expired()]);
+	stale.sort(byPriorityThenId);
+	return { ...tasks, stale };
+}
+
+function detailList(label: string, values: readonly string[] = []): string {
+	if (!values.length) return `${label}: none`;
+	return [`${label}:`, ...values.map(value => `  - ${value}`)].join("\n");
+}
+
+function referenceLabel(ref: string): string {
+	return ref.endsWith(".feature") && !/^[a-z][a-z0-9+.\-]*:\/\//i.test(ref) ? `${ref} (spec)` : ref;
+}
+
+export async function showTask(cwd: string, id: string): Promise<string> {
+	const ledger = await openLedger(cwd);
+	const task = await ledger.readTask(id);
+	return [
+		`ID: ${task.id}`, `Title: ${task.title}`, `Status: ${task.status}`, `Priority: ${task.priority}`,
+		detailList("Depends On", task.depends_on), detailList("References", task.references.map(referenceLabel)), `Claim: ${task.claim?.actor ?? "none"}`,
+		"", task.body.replace(/^\r?\n/, ""),
+	].join("\n").trimEnd();
 }

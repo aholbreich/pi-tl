@@ -1,12 +1,10 @@
-import type { ExtensionAPI, ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import { getTlVersion, isTlAvailable, isTlVersionCompatible } from "./cli.js";
-import { listTasks } from "./ledger-queries.js";
-import { hasLedger } from "./ledger.js";
+import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
+import { readSummary } from "./ledger-queries.js";
+import { isMissingLedger, ledgerErrorMessage } from "./ledger.js";
 import { renderTaskLine, type RenderedLine, type TaskSummary } from "./tasks.js";
 import { truncateText } from "./text.js";
 
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
-const QUERY_TIMEOUT_MS = 10_000;
 const MAX_OVERLAY_LINES = 12;
 const MAX_TASKS_PER_SECTION = 3;
 const READY_ACTION_LEGEND = "Alt: i implement · r refine · p plan";
@@ -37,33 +35,18 @@ const EMPTY_SNAPSHOT: OverlaySnapshot = {
 	pendingHuman: [],
 	stale: [],
 };
-const FALLBACK_VERSION_LABEL = "tl";
 
-type VersionState =
-	| { kind: "not-found" }
-	| { kind: "incompatible"; version: string | null }
-	| { kind: "compatible"; version: string };
-
-/**
- * Persistent Task Ledger summary shown above the editor.
- *
- * This intentionally keeps tl as the repository source of truth. Unlike a
- * session-local todo tool, each refresh shells out to `tl --json`, caches a
- * compact snapshot, and asks Pi to re-render the widget.
- */
+/** Persistent summary of the on-disk ledger, independent of CLI availability. */
 export class TaskLedgerOverlay {
 	private uiCtx: ExtensionUIContext | undefined;
 	private widgetRegistered = false;
 	private tui: TuiHandle | undefined;
 	private snapshot: OverlaySnapshot = EMPTY_SNAPSHOT;
-	private versionState: VersionState | undefined;
 	// Incrementing serial that cancels stale async refreshes.
 	// Each refresh() bumps this; the loadSnapshot callback checks it
 	// after the await so a newer refresh won't be overwritten.
 	private refreshSerial = 0;
 	private hidden = false;
-
-	constructor(private readonly pi: ExtensionAPI) {}
 
 	/**
 	 * Update the stored UI context. Called on every refresh and toggle.
@@ -87,32 +70,15 @@ export class TaskLedgerOverlay {
 		if (!ctx.hasUI) return;
 		this.setContext(ctx);
 
-		const state = await this.ensureVersionState(ctx);
-
-		if (state.kind === "not-found") {
-			this.snapshot = EMPTY_SNAPSHOT;
-			this.uiCtx?.setStatus("pi-tl", this.uiCtx.theme.fg("error", "tl: not found"));
-			this.hide();
-			return;
-		}
-
-		if (state.kind === "incompatible") {
-			this.snapshot = EMPTY_SNAPSHOT;
-			this.uiCtx?.setStatus("pi-tl", this.uiCtx.theme.fg("warning", `${this.stateLabel()}: incompatible`));
-			this.hide();
-			return;
-		}
-
-		if (!hasLedger(ctx)) {
-			this.snapshot = EMPTY_SNAPSHOT;
-			this.uiCtx?.setStatus("pi-tl", this.uiCtx.theme.fg("dim", `${this.stateLabel()}: no ledger`));
-			this.hide();
-			return;
-		}
-
 		const serial = ++this.refreshSerial;
-		const next = await this.loadSnapshot(ctx);
+		const next = await this.loadSnapshot(ctx.cwd);
 		if (serial !== this.refreshSerial) return;
+		if (!next) {
+			this.snapshot = EMPTY_SNAPSHOT;
+			this.uiCtx?.setStatus("pi-tl", this.uiCtx.theme.fg("dim", "tl: no ledger"));
+			this.hide();
+			return;
+		}
 
 		this.snapshot = next;
 		this.updateStatus();
@@ -141,6 +107,8 @@ export class TaskLedgerOverlay {
 	}
 
 	dispose(): void {
+		++this.refreshSerial;
+		this.snapshot = EMPTY_SNAPSHOT;
 		this.hide();
 		this.uiCtx = undefined;
 	}
@@ -150,66 +118,27 @@ export class TaskLedgerOverlay {
 		return typeof task?.id === "string" ? task.id : undefined;
 	}
 
-	private async ensureVersionState(ctx: Pick<ExtensionContext, "cwd" | "signal">): Promise<VersionState> {
-		if (this.versionState) return this.versionState;
-		const available = await isTlAvailable(this.pi, ctx);
-		if (!available) {
-			this.versionState = { kind: "not-found" };
-			return this.versionState;
-		}
-		const version = await getTlVersion(this.pi, ctx);
-		const compatible = version !== null && isTlVersionCompatible(version);
-		this.versionState = compatible
-			? { kind: "compatible", version }
-			: { kind: "incompatible", version };
-		return this.versionState;
-	}
-
-	private stateLabel(): string {
-		const state = this.versionState;
-		if (!state || state.kind === "not-found") return FALLBACK_VERSION_LABEL;
-		return state.version ? `tl ${state.version}` : FALLBACK_VERSION_LABEL;
-	}
-
-	private async loadSnapshot(ctx: Pick<ExtensionContext, "cwd" | "signal">): Promise<OverlaySnapshot> {
+	private async loadSnapshot(cwd: string): Promise<OverlaySnapshot | undefined> {
 		try {
-			const load = (...args: string[]) => listTasks(this.pi, ctx, [...args, "--json"], { timeoutMs: QUERY_TIMEOUT_MS });
-			const [ready, inProgress, blocked, pendingHuman, stale] = await Promise.all([
-				load("ready"),
-				load("list", "--status", "in_progress"),
-				load("list", "--status", "blocked"),
-				load("list", "--status", "pending_human"),
-				load("stale"),
-			]);
-
-			// Deduplicate: a task with status in_progress but an expired/null claim
-			// can match ready, in_progress, and stale simultaneously. Keep each task
-			// only in the first (most specific) section it appears in, matching the
-			// rendering order in overlaySections: in_progress > blocked > pending > ready > stale.
-			const seen = new Set<string>();
-			const dedup = (list: TaskSummary[]): TaskSummary[] =>
-				list.filter((t) => {
-					const id = typeof t.id === "string" ? t.id : String(t.id ?? "");
-					if (seen.has(id)) return false;
-					seen.add(id);
-					return true;
-				});
-
+			const { inventory, ready } = await readSummary(cwd);
+			const readyIds = new Set(ready.map(task => task.id));
 			return {
-				inProgress: dedup(inProgress),
-				blocked: dedup(blocked),
-				pendingHuman: dedup(pendingHuman),
-				ready: dedup(ready),
-				stale: dedup(stale),
+				inProgress: inventory.filter(task => task.status === "in_progress"),
+				blocked: inventory.filter(task => task.status === "blocked"),
+				pendingHuman: inventory.filter(task => task.status === "pending_human"),
+				// Expired claims remain Active here, not targets for Ready shortcuts.
+				ready: inventory.filter(task => task.status === "open" && readyIds.has(task.id)),
+				stale: [],
 			};
 		} catch (error) {
-			return { ...EMPTY_SNAPSHOT, error: error instanceof Error ? error.message : String(error) };
+			if (isMissingLedger(error)) return undefined;
+			return { ...EMPTY_SNAPSHOT, error: ledgerErrorMessage(error) };
 		}
 	}
 
 	private updateStatus(): void {
 		if (!this.uiCtx) return;
-		const label = this.stateLabel();
+		const label = "tl";
 		if (!this.hasVisibleContent()) {
 			this.uiCtx.setStatus("pi-tl", this.uiCtx.theme.fg("dim", `${label}: 0r`));
 			return;

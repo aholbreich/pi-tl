@@ -73,6 +73,16 @@ export async function runTl(
 	return run;
 }
 
+/** Browsing needs no CLI; explain a missing executable only when the user requests a write. */
+export async function runBoardWrite(pi: ExtensionAPI, ctx: Pick<ExtensionContext, "cwd" | "signal" | "ui">, args: string[]): Promise<TlRun | undefined> {
+	try {
+		return await runTl(pi, ctx, args);
+	} catch (error) {
+		ctx.ui.notify(`Cannot run tl ${args[0]}. Task changes require the tl CLI on PATH: ${stringifyError(error)}`, "error");
+		return undefined;
+	}
+}
+
 /** Probe once per call so setup flows can retry after installing/upgrading tl. */
 async function probeTlVersion(pi: ExtensionAPI, ctx: Pick<ExtensionContext, "cwd" | "signal">): Promise<string | null> {
 	try {

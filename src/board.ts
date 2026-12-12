@@ -1,20 +1,23 @@
-import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { groupIntoSections, type BoardSection } from "./board-sections.js";
 import { boardEntries, BoardState, type BoardSelection } from "./board-state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./board-view.js";
-import { listTasks, showTask } from "./ledger-queries.js";
+import { ledgerErrorMessage } from "./ledger.js";
+import { readInventory, showTask } from "./ledger-queries.js";
 
 const BOARD_OVERLAY_WIDTH = 80;
 
 type BoardTui = { requestRender(): void };
 
 /** Load the ledger and show the board until the user closes it or picks an action. */
-export async function openTaskLedgerBoard(pi: ExtensionAPI, ctx: ExtensionContext, execCtx?: Pick<ExtensionContext, "cwd" | "signal">): Promise<BoardSelection | undefined> {
+export async function openTaskLedgerBoard(ctx: ExtensionContext): Promise<BoardSelection | undefined> {
+	const { cwd } = ctx;
 	let sections: BoardSection[];
 	try {
-		sections = await loadBoardSections(pi, execCtx ?? ctx);
+		const { inventory, ready, stale } = await readInventory(cwd);
+		sections = groupIntoSections(inventory, ready, stale);
 	} catch (error) {
-		ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+		ctx.ui.notify(ledgerErrorMessage(error), "error");
 		return undefined;
 	}
 	if (boardEntries(sections).length === 0) {
@@ -24,7 +27,7 @@ export async function openTaskLedgerBoard(pi: ExtensionAPI, ctx: ExtensionContex
 
 	return ctx.ui.custom<BoardSelection | undefined>(
 		(tui, theme, _keybindings, done) =>
-			new TaskLedgerBoardComponent(tui, theme, sections, (id) => showTask(pi, ctx, id), done),
+			new TaskLedgerBoardComponent(tui, theme, sections, (id) => showTask(cwd, id), done),
 		{
 			overlay: true,
 			overlayOptions: {
@@ -34,15 +37,6 @@ export async function openTaskLedgerBoard(pi: ExtensionAPI, ctx: ExtensionContex
 			},
 		},
 	);
-}
-
-async function loadBoardSections(pi: ExtensionAPI, ctx: Pick<ExtensionContext, "cwd" | "signal">): Promise<BoardSection[]> {
-	const [inventory, ready, stale] = await Promise.all([
-		listTasks(pi, ctx, ["list", "--all", "--json"]),
-		listTasks(pi, ctx, ["ready", "--json"]),
-		listTasks(pi, ctx, ["stale", "--json"]),
-	]);
-	return groupIntoSections(inventory, ready, stale);
 }
 
 /** Pi TUI component that connects the board state with its view. */

@@ -1,14 +1,24 @@
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { LedgerError, openLedger } from "@aholbreich/tl-sdk";
 
-/**
- * Small helper used by the extension to detect whether the current repository
- * has already been initialized with `tl init`.
- *
- * `Pick<ExtensionContext, "cwd">` means: we only require the `cwd` property
- * from Pi's full ExtensionContext object, not the whole context.
- */
-export function hasLedger(ctx: Pick<ExtensionContext, "cwd">): boolean {
-	return existsSync(join(ctx.cwd, ".tl"));
+export function isMissingLedger(error: unknown): boolean {
+	return error instanceof LedgerError && error.code === "LEDGER_NOT_FOUND";
+}
+
+export function ledgerErrorMessage(error: unknown): string {
+	if (isMissingLedger(error)) return "No task ledger found. Run /tl-init first.";
+	if (error instanceof LedgerError) {
+		if (error.code === "INVALID_LEDGER") return `Invalid ledger: ${error.message}`;
+		if (error.code === "UNSUPPORTED_LEDGER") return `Unsupported ledger: ${error.message}`;
+	}
+	return error instanceof Error ? error.message : String(error);
+}
+
+/** An invalid or unsupported ledger is still present; never offer to overwrite it. */
+export async function hasLedger({ cwd }: { cwd: string }): Promise<boolean> {
+	try {
+		await openLedger(cwd);
+		return true;
+	} catch (error) {
+		return !isMissingLedger(error);
+	}
 }

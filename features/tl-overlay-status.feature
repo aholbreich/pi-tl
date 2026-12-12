@@ -1,32 +1,42 @@
+@overlay-status
 Feature: Task Ledger footer status states
   As a developer using the coding agent
-  I want the footer status to reflect the tl CLI availability and compatibility
-  So that I can tell at a glance whether the task ledger is usable
+  I want the footer status to reflect the discovered task ledger
+  So that I can tell at a glance whether task data is available and readable
 
-  Scenario: tl CLI is missing
-    Given the tl CLI is not on PATH
+  Scenario: No task ledger is available
+    Given no task ledger exists in the working directory or its parents
     When the task ledger overlay refreshes
-    Then the footer status shows "tl: not found" in "error" color
+    Then the footer status shows "tl: no ledger" in "dim" color
+    And the task ledger overlay widget is hidden
 
-  Scenario: tl CLI version is incompatible
-    Given the tl CLI reports version "0.6.0"
+  Scenario: The discovered task ledger has no ready tasks
+    Given an empty task ledger exists in the working directory
     When the task ledger overlay refreshes
-    Then the footer status shows "tl 0.6.0: incompatible" in "warning" color
+    Then the footer status shows "tl: 0r" in "dim" color
+    And the task ledger overlay widget is hidden
 
-  Scenario: tl CLI is compatible but the ledger is not initialized
-    Given the tl CLI reports version "0.9.0"
-    And no task ledger directory exists
-    When the task ledger overlay refreshes
-    Then the footer status shows "tl 0.9.0: no ledger" in "dim" color
+  Scenario: A task ledger in a parent directory is discovered
+    Given a parent directory task ledger contains one ready task
+    When the task ledger overlay refreshes from its child directory
+    Then the footer status shows one ready task
+    And the task ledger overlay widget is visible
 
-  Scenario: tl CLI is compatible and the ledger is initialized with no tasks
-    Given the tl CLI reports version "0.9.0"
-    And a task ledger directory exists with no tasks
+  Scenario: Task data is read without an installed CLI
+    Given a task ledger contains one ready task
+    And the tl CLI is unavailable to the overlay
     When the task ledger overlay refreshes
-    Then the footer status shows "tl 0.9.0: 0r" in "dim" color
+    Then the footer status shows one ready task
+    And the overlay does not invoke the tl CLI
 
-  Scenario: tl CLI returns an unreadable task list
-    Given the tl CLI reports version "0.9.0"
-    And the tl CLI returns an unreadable task list
+  Scenario: The task ledger is invalid
+    Given an invalid task ledger exists in the working directory
     When the task ledger overlay refreshes
-    Then the footer status shows "tl 0.9.0: !" in "error" color
+    Then the footer status shows "tl: !" in "error" color
+    And the error widget identifies an invalid task ledger
+
+  Scenario: The task ledger version is unsupported
+    Given an unsupported task ledger exists in the working directory
+    When the task ledger overlay refreshes
+    Then the footer status shows "tl: !" in "error" color
+    And the error widget identifies an unsupported task ledger

@@ -4,12 +4,11 @@
  * Uses Cucumber's World pattern so each scenario gets its own isolated
  * fixture, command registrations, and component state.
  */
-import { Given, When, Then, setWorldConstructor, World } from "@cucumber/cucumber";
+import { After, Given, When, Then, setWorldConstructor, World } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -26,6 +25,7 @@ interface BoardStepWorld {
   shortcuts: Map<string, unknown>;
   result: unknown;
   ctx: Record<string, unknown>;
+  cleanup: (() => void) | undefined;
 }
 
 class BoardWorld extends World {
@@ -37,6 +37,7 @@ class BoardWorld extends World {
   shortcuts!: Map<string, unknown>;
   result: unknown = undefined;
   ctx!: Record<string, unknown>;
+  cleanup: (() => void) | undefined;
 }
 
 setWorldConstructor(BoardWorld);
@@ -67,10 +68,6 @@ const testTheme = {
   bold: (t: string) => t,
 };
 
-function taskJson(id: string) {
-  return JSON.stringify([{ id, title: "Example task", status: "open", priority: "medium", tags: ["test"] }]);
-}
-
 function sectionIcon(section: string): string {
   const icons: Record<string, string> = {
     "Ready": "○",
@@ -89,12 +86,15 @@ function sectionIcon(section: string): string {
 // Register extension + open board
 // -----------------------------------------------------------------------
 
-function registerInto(
+async function registerInto(
   world: BoardWorld,
-  exec?: (cmd: string, args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>,
+  tasks: Array<Record<string, unknown>>,
+  options: { child?: boolean; exec?: (cmd: string, args: string[]) => Promise<{ code: number; stdout: string; stderr: string }> } = {},
 ) {
-  world.cwd = mkdtempSync(join(tmpdir(), "pi-cucumber-"));
-  mkdirSync(join(world.cwd, ".tl"));
+  const fixture = await createLedgerFixture(tasks, { child: options.child });
+  world.cleanup?.();
+  world.cleanup = fixture.cleanup;
+  world.cwd = fixture.cwd;
   world.calls = [];
   world.sentMessages = [];
   world.component = null;
@@ -107,8 +107,8 @@ function registerInto(
   const pi = {
     exec: async (cmd: string, args: string[]) => {
       world.calls.push({ cmd, args });
-      if (!exec && (args.includes("done") || args.includes("cancelled"))) return { code: 0, stdout: "[]", stderr: "" };
-      return exec ? exec(cmd, args) : { code: 0, stdout: "[]", stderr: "" };
+      if (options.exec) return options.exec(cmd, args);
+      throw new Error(`unexpected CLI call: ${cmd} ${args.join(" ")}`);
     },
     sendUserMessage: (message: string, options?: Record<string, unknown>) => {
       world.sentMessages.push({ message, options });
@@ -167,72 +167,54 @@ async function openBoard(world: BoardWorld) {
   await cmd.handler("", world.ctx);
 }
 
+async function waitForTaskDetails(world: BoardWorld) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    if (!world.component?.render(100).join("\n").includes("Loading task details")) return;
+  }
+  assert.fail("task details did not finish loading");
+}
+
 // -----------------------------------------------------------------------
 // Given
 // -----------------------------------------------------------------------
 
-Given("a task ledger repository is active", function (this: BoardWorld) {
-  registerInto(this, async (_cmd: string, args: string[]) => {
-    if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: JSON.stringify([{ id: "task-shortcut", title: "A shortcut task", status: "open", priority: "medium", tags: [] }]), stderr: "" };
-    return { code: 0, stdout: "[]", stderr: "" };
-  });
+Given("a task ledger repository is active", async function (this: BoardWorld) {
+  await registerInto(this, [{ id: "task-shortcut", title: "A shortcut task", status: "open", priority: "medium" }]);
 });
 
-Given("a task ledger repository has the following tasks:", function (this: BoardWorld, dataTable: { raw(): string[][] }) {
+Given("a task ledger repository has the following tasks:", async function (this: BoardWorld, dataTable: { raw(): string[][] }) {
   const tasks = dataTable.raw().slice(1).map(([id, title, status, priority, dependencies]) => ({
-    id, title, status: status === "stale" ? "in_progress" : status,
-    priority: priority || "medium", tags: ["test"],
-    depends_on: dependencies ? dependencies.split(",").map((id) => id.trim()) : [],
-    stale: status === "stale",
+    id,
+    title,
+    status: status || "open",
+    priority: priority || "medium",
+    tags: ["test"],
+    depends_on: dependencies ? dependencies.split(",").map((dependency) => dependency.trim()) : [],
   }));
-  const ready = tasks.filter((task) => task.status === "open" && task.depends_on.every((id) =>
-    tasks.some((dependency) => dependency.id === id && ["done", "cancelled"].includes(dependency.status)),
-  ));
+  await registerInto(this, tasks);
+});
 
-  registerInto(this, async (_cmd: string, args: string[]) => {
-    let result;
-    if (args.includes("--all")) result = tasks;
-    else if (args.includes("ready")) result = ready;
-    else if (args.includes("stale")) result = tasks.filter((task) => task.stale);
-    else if (args.includes("--status")) result = tasks.filter((task) => task.status === args[args.indexOf("--status") + 1]);
-    else if (args.includes("show")) {
-      const task = tasks.find((task) => task.id === args[args.length - 1])!;
-      return { code: 0, stdout: `${task.id}\nDepends On: ${task.depends_on.join(", ")}`, stderr: "" };
-    } else throw new Error(`unexpected exec: ${args.join(" ")}`);
-    return { code: 0, stdout: JSON.stringify(result), stderr: "" };
-  });
+Given("a parent task ledger repository has a ready task {string}", async function (this: BoardWorld, taskId: string) {
+  await registerInto(this, [{ id: taskId, title: "Parent task", status: "open", priority: "medium" }], { child: true });
 });
 
 Given("the task ledger board is open with a task {string}", async function (this: BoardWorld, taskId: string) {
-  registerInto(this, async (_cmd: string, args: string[]) => {
-    if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: taskJson(taskId), stderr: "" };
-    if (args.includes("show")) return { code: 0, stdout: `${taskId} full details`, stderr: "" };
-    return { code: 0, stdout: "[]", stderr: "" };
-  });
+  await registerInto(this, [{ id: taskId, title: "Example task", description: `${taskId} full details` }]);
   await openBoard(this);
 });
 
 Given("the task ledger board is open with a task {string} and long details", async function (this: BoardWorld, taskId: string) {
-  registerInto(this, async (_cmd: string, args: string[]) => {
-    if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: taskJson(taskId), stderr: "" };
-    if (args.includes("show")) {
-      const details = Array.from({ length: 40 }, (_, i) => `DETAIL-LINE-${i + 1}`).join("\n");
-      return { code: 0, stdout: details, stderr: "" };
-    }
-    return { code: 0, stdout: "[]", stderr: "" };
-  });
+  const description = Array.from({ length: 40 }, (_, i) => `DETAIL-LINE-${i + 1}`).join("\n");
+  await registerInto(this, [{ id: taskId, title: "Example task", description }]);
   await openBoard(this);
 });
 
 Given("the task ledger board is showing task details", async function (this: BoardWorld) {
-  registerInto(this, async (_cmd: string, args: string[]) => {
-    if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: taskJson("task-ready"), stderr: "" };
-    if (args.includes("show")) return { code: 0, stdout: "task-ready full details", stderr: "" };
-    return { code: 0, stdout: "[]", stderr: "" };
-  });
+  await registerInto(this, [{ id: "task-ready", title: "Ready task", description: "task-ready full details" }]);
   await openBoard(this);
   this.component!.handleInput("\r");
-  await new Promise((resolve) => setImmediate(resolve));
+  await waitForTaskDetails(this);
 });
 
 // -----------------------------------------------------------------------
@@ -240,6 +222,10 @@ Given("the task ledger board is showing task details", async function (this: Boa
 // -----------------------------------------------------------------------
 
 When("the task ledger board overlay is opened", async function (this: BoardWorld) {
+  await openBoard(this);
+});
+
+When("the task ledger board overlay is opened from its child directory", async function (this: BoardWorld) {
   await openBoard(this);
 });
 
@@ -251,7 +237,7 @@ When("the user presses the {string} key", function (this: BoardWorld, key: strin
 When("the user selects that task and opens its details", async function (this: BoardWorld) {
   assert.ok(this.component);
   this.component.handleInput("\r");
-  await new Promise((resolve) => setImmediate(resolve));
+  await waitForTaskDetails(this);
 });
 
 When("the user presses the {string} shortcut", async function (this: BoardWorld, shortcut: string) {
@@ -277,13 +263,22 @@ Then("the board does not display the task {string}", function (this: BoardWorld,
   assert.ok(!this.component.render(100).join("\n").includes(taskId));
 });
 
+Then("the board lists tasks in this order:", function (this: BoardWorld, dataTable: { raw(): string[][] }) {
+  assert.ok(this.component);
+  const rendered = this.component.render(100).join("\n");
+  const ids = dataTable.raw().slice(1).map(([id]) => id);
+  const positions = ids.map((id) => rendered.indexOf(id));
+  assert.ok(positions.every((position) => position >= 0), "expected every task in the rendered board");
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+});
+
 When("the user opens the details of task {string}", async function (this: BoardWorld, taskId: string) {
   assert.ok(this.component);
   for (let i = 0; i < 50; i++) {
     const selected = this.component.render(100).find((line) => line.includes("▸"));
     if (selected?.includes(taskId)) {
       this.component.handleInput("d");
-      await new Promise((resolve) => setImmediate(resolve));
+      await waitForTaskDetails(this);
       return;
     }
     this.component.handleInput("j");
@@ -294,6 +289,13 @@ When("the user opens the details of task {string}", async function (this: BoardW
 Then("the board shows {string}", function (this: BoardWorld, text: string) {
   assert.ok(this.component);
   assert.ok(this.component.render(100).join("\n").includes(text));
+});
+
+Then("the board shows dependency {string}", function (this: BoardWorld, taskId: string) {
+  assert.ok(this.component);
+  const rendered = this.component.render(100).join("\n");
+  assert.match(rendered, /Depends On:/);
+  assert.ok(rendered.includes(taskId));
 });
 
 Then("the board returns to the list view", function (this: BoardWorld) {
@@ -319,17 +321,17 @@ Then("the board does not show the end of the details", function (this: BoardWorl
 
 Then("the board shows a scroll indicator", function (this: BoardWorld) {
   assert.ok(this.component);
-  assert.match(this.component.render(100).join("\n"), /Showing 1-18 of 40 lines/);
+  assert.match(this.component.render(100).join("\n"), /Showing 1-18 of 50 lines/);
 });
 
 Then("the board shows more of the details", function (this: BoardWorld) {
   assert.ok(this.component);
-  assert.ok(this.component.render(100).join("\n").includes("DETAIL-LINE-19"));
+  assert.ok(this.component.render(100).join("\n").includes("DETAIL-LINE-9"));
 });
 
 Then("the scroll indicator updates", function (this: BoardWorld) {
   assert.ok(this.component);
-  assert.match(this.component.render(100).join("\n"), /Showing 2-19 of 40 lines/);
+  assert.match(this.component.render(100).join("\n"), /Showing 2-19 of 50 lines/);
 });
 
 Then("the board shows no scroll indicator", function (this: BoardWorld) {
@@ -419,4 +421,8 @@ Then("the task {string} is removed with a reason", function (this: BoardWorld, t
   assert.ok(call, `expected tl remove call for ${taskId}`);
   assert.ok(call.args.includes("--message"), "expected remove to pass --message");
   assert.ok(call.args.includes("--force"), "expected remove to pass --force for open tasks");
+});
+
+After({ tags: "@tl-board" }, function (this: BoardWorld) {
+  this.cleanup?.();
 });

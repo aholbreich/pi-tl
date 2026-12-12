@@ -1,46 +1,90 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "./ledger-fixture.mjs";
 import { loadTlModule } from "./helpers.mjs";
 
-const { listTasks, showTask } = loadTlModule("ledger-queries.ts");
-const ctx = { cwd: "/repo", signal: undefined };
-const tl = (result) => ({ exec: async () => ({ code: 0, stdout: "", stderr: "", ...result }) });
+const { readInventory, showTask } = loadTlModule("ledger-queries.ts");
 
-test("listTasks returns the tasks tl prints, including incomplete ones", async () => {
-	const tasks = [{ id: "task-a01", title: "Deploy staging" }, { title: "Only title" }, {}];
-	assert.deepEqual(await listTasks(tl({ stdout: JSON.stringify(tasks) }), ctx, ["ready", "--json"]), tasks);
+const tasks = [
+	{ id: "task-zlow", title: "Polish help text", priority: "low" },
+	{ id: "task-zhigh", title: "Repair deployment", priority: "high" },
+	{ id: "task-ahigh", title: "Restore backups", priority: "high" },
+	{ id: "task-medium", title: "Review metrics", priority: "medium" },
+	{ id: "task-stale", title: "Resume expired work", priority: "high", status: "stale" },
+	{ id: "task-active", title: "Current work", priority: "medium", status: "in_progress" },
+	{ id: "task-done", title: "Finished prerequisite", priority: "low", status: "done" },
+	{ id: "task-waiting", title: "Wait for active work", priority: "high", depends_on: ["task-active"] },
+];
+
+function ids(entries) {
+	return entries.map((entry) => entry.id);
+}
+
+test("readInventory reads a real SDK ledger and sorts priority then ID", async (t) => {
+	const fixture = await createLedgerFixture(tasks);
+	t.after(fixture.cleanup);
+
+	const result = await readInventory(fixture.cwd);
+
+	assert.deepEqual(ids(result.inventory), [
+		"task-ahigh", "task-stale", "task-waiting", "task-zhigh",
+		"task-active", "task-medium", "task-done", "task-zlow",
+	]);
+	assert.deepEqual(ids(result.ready), ["task-ahigh", "task-stale", "task-zhigh", "task-medium", "task-zlow"]);
+	assert.deepEqual(ids(result.stale), ["task-stale"]);
 });
 
-for (const stdout of ["[]", "null", "null\n"]) {
-	test(`listTasks treats ${JSON.stringify(stdout)} as an empty list`, async () => {
-		assert.deepEqual(await listTasks(tl({ stdout }), ctx, ["stale", "--json"]), []);
-	});
-}
+test("readInventory discovers a real SDK ledger from a child directory", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-parent", title: "Parent task", priority: "high" }], { child: true });
+	t.after(fixture.cleanup);
 
-for (const stdout of ["", "not JSON", "[{\"id\":", "{}", "42", "\"text\""]) {
-	test(`listTasks rejects ${JSON.stringify(stdout)} instead of reporting an empty ledger`, async () => {
-		await assert.rejects(listTasks(tl({ stdout }), ctx, ["ready", "--json"]), /^Error: tl ready --json returned invalid task JSON$/);
-	});
-}
+	const result = await readInventory(fixture.cwd);
 
-for (const [result, message] of [
-	[{ code: 1, stderr: "Ledger unavailable\n", stdout: "ignored" }, "Ledger unavailable"],
-	[{ code: 1, stdout: "Ledger locked\n" }, "Ledger locked"],
-	[{ code: 3 }, "tl ready --json failed with exit code 3"],
+	assert.deepEqual(ids(result.inventory), ["task-parent"]);
+	assert.deepEqual(ids(result.ready), ["task-parent"]);
+});
+
+test("showTask formats stable task details from the SDK", async (t) => {
+	const fixture = await createLedgerFixture([
+		{
+			id: "task-details",
+			title: "Inspect dependency details",
+			priority: "high",
+			depends_on: ["task-prerequisite"],
+			references: ["docs/design.md"],
+			description: "Explain the dependency before implementation.",
+		},
+		{ id: "task-prerequisite", title: "Prepare design", status: "done" },
+	]);
+	t.after(fixture.cleanup);
+
+	const text = await showTask(fixture.cwd, "task-details");
+
+	assert.match(text, /^ID: task-details$/m);
+	assert.match(text, /^Title: Inspect dependency details$/m);
+	assert.match(text, /^Priority: high$/m);
+	assert.match(text, /^Depends On:\n  - task-prerequisite$/m);
+	assert.match(text, /^References:\n  - docs\/design\.md$/m);
+	assert.match(text, /Explain the dependency before implementation\./);
+});
+
+test("showTask reports an empty dependency list explicitly", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-independent", title: "Independent task" }]);
+	t.after(fixture.cleanup);
+
+	assert.match(await showTask(fixture.cwd, "task-independent"), /^Depends On: none$/m);
+});
+
+for (const [label, arrange, code] of [
+	["missing", () => {}, "LEDGER_NOT_FOUND"],
+	["invalid", makeInvalidLedger, "INVALID_LEDGER"],
+	["unsupported", makeUnsupportedLedger, "UNSUPPORTED_LEDGER"],
 ]) {
-	test(`listTasks reports a failed query as "${message}"`, async () => {
-		await assert.rejects(listTasks(tl(result), ctx, ["ready", "--json"]), { message });
+	test(`readInventory preserves the SDK ${label} ledger error`, async (t) => {
+		const fixture = createDirectoryFixture();
+		t.after(fixture.cleanup);
+		arrange(fixture.cwd);
+
+		await assert.rejects(readInventory(fixture.cwd), { code });
 	});
 }
-
-test("listTasks passes a custom timeout to tl", async () => {
-	let options;
-	await listTasks({ exec: async (_cmd, _args, o) => { options = o; return { code: 0, stdout: "[]" }; } }, ctx, ["ready", "--json"], { timeoutMs: 10_000 });
-	assert.equal(options.timeout, 10_000);
-});
-
-test("showTask falls back to the error when tl prints no details", async () => {
-	assert.equal(await showTask(tl({ stdout: "ID: task-a01\n" }), ctx, "task-a01"), "ID: task-a01");
-	assert.equal(await showTask(tl({ code: 1, stderr: "Not found\n" }), ctx, "task-a01"), "Not found");
-	assert.equal(await showTask(tl({ code: 1 }), ctx, "task-a01"), "tl show task-a01 exited with 1");
-});

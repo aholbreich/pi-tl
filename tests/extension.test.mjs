@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 import { loadJiti } from "./helpers.mjs";
 import { join } from "node:path";
+import { createLedgerFixture } from "./ledger-fixture.mjs";
 
 function loadExtension() {
 	const { createJiti } = loadJiti();
@@ -68,18 +68,6 @@ function makeCommandContext({ hasUI = true, selectChoice, selectChoices, editorT
 	};
 }
 
-function taskJson(id = "task-abc") {
-	return JSON.stringify([
-		{
-			id,
-			title: "Example task",
-			status: "open",
-			priority: "medium",
-			tags: ["ux"],
-		},
-	]);
-}
-
 test("extension registers current tools, slash commands, and shortcuts", () => {
 	const { tools, commands, handlers, shortcuts } = registerExtension();
 
@@ -110,23 +98,28 @@ test("extension registers current tools, slash commands, and shortcuts", () => {
 	]);
 });
 
-test("Alt+T toggles the live task ledger overlay", async () => {
-	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-test-"));
-	mkdirSync(join(cwd, ".tl"));
-	const calls = [];
+test("before_agent_start discovers a parent ledger asynchronously", async (t) => {
+	const fixture = await createLedgerFixture([], { child: true });
+	t.after(fixture.cleanup);
+	const { handlers } = registerExtension();
+	const handler = handlers.find(({ event }) => event === "before_agent_start").handler;
+
+	const result = await handler({ systemPrompt: "Base prompt" }, { cwd: fixture.cwd });
+
+	assert.match(result.systemPrompt, /^Base prompt/);
+	assert.match(result.systemPrompt, /task ledger exists/i);
+});
+
+test("Alt+T toggles the live task ledger overlay", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-ready", title: "Example task", tags: ["ux"] }]);
+	t.after(fixture.cleanup);
 	const { handlers, shortcuts } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			if (args.includes("--version")) return { code: 0, stdout: "tl version 1.0.0", stderr: "" };
-			if (args.includes("ready")) return { code: 0, stdout: taskJson("task-ready"), stderr: "" };
-			if (args.includes("in_progress") || args.includes("blocked") || args.includes("pending_human") || args.includes("stale")) return { code: 0, stdout: "[]", stderr: "" };
-			throw new Error(`unexpected args: ${args.join(" ")}`);
-		},
+		exec: async () => assert.fail("overlay reads must not invoke the CLI"),
 	});
 	const widgets = new Map();
 	const notifications = [];
 	const ctx = {
-		cwd,
+		cwd: fixture.cwd,
 		signal: undefined,
 		hasUI: true,
 		ui: {
@@ -154,23 +147,21 @@ test("Alt+T toggles the live task ledger overlay", async () => {
 	assert.deepEqual(notifications.at(-1), { message: "Task Ledger overlay shown", level: "info" });
 });
 
-test("Alt+i claims and sends implement request for top ready task from overlay snapshot", async () => {
-	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-test-"));
-	mkdirSync(join(cwd, ".tl"));
+test("Alt+i claims and sends implement request for top ready task from overlay snapshot", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-top", title: "Example task" }]);
+	t.after(fixture.cleanup);
 	const calls = [];
 	const sentMessages = [];
 	const { handlers, shortcuts } = registerExtension({
 		exec: async (cmd, args) => {
 			calls.push({ cmd, args });
-			if (args.includes("--version")) return { code: 0, stdout: "tl version 1.0.0", stderr: "" };
-			if (args.includes("ready")) return { code: 0, stdout: taskJson("task-top"), stderr: "" };
 			if (args.includes("claim")) return { code: 0, stdout: "Claimed task-top", stderr: "" };
-			return { code: 0, stdout: "[]", stderr: "" };
+			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
 		},
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
 	});
 	const { ctx, notifications } = makeCommandContext();
-	ctx.cwd = cwd;
+	ctx.cwd = fixture.cwd;
 
 	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
 	await shortcuts.get("alt+i").handler(ctx);
@@ -182,22 +173,20 @@ test("Alt+i claims and sends implement request for top ready task from overlay s
 	assert.deepEqual(notifications.at(-1), { message: "Claimed task-top and sent implement request to the agent.", level: "info" });
 });
 
-test("Alt+r sends refine request for top ready task without claiming", async () => {
-	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-test-"));
-	mkdirSync(join(cwd, ".tl"));
+test("Alt+r sends refine request for top ready task without claiming", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-refine", title: "Example task" }]);
+	t.after(fixture.cleanup);
 	const calls = [];
 	const sentMessages = [];
 	const { handlers, shortcuts } = registerExtension({
 		exec: async (cmd, args) => {
 			calls.push({ cmd, args });
-			if (args.includes("--version")) return { code: 0, stdout: "tl version 1.0.0", stderr: "" };
-			if (args.includes("ready")) return { code: 0, stdout: taskJson("task-refine"), stderr: "" };
-			return { code: 0, stdout: "[]", stderr: "" };
+			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
 		},
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
 	});
 	const { ctx, notifications } = makeCommandContext();
-	ctx.cwd = cwd;
+	ctx.cwd = fixture.cwd;
 
 	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
 	await shortcuts.get("alt+r").handler(ctx);
@@ -208,22 +197,20 @@ test("Alt+r sends refine request for top ready task without claiming", async () 
 	assert.deepEqual(notifications.at(-1), { message: "Sent refine request for task-refine to the agent.", level: "info" });
 });
 
-test("Alt+p sends plan request for top ready task without claiming", async () => {
-	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-test-"));
-	mkdirSync(join(cwd, ".tl"));
+test("Alt+p sends plan request for top ready task without claiming", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-plan", title: "Example task" }]);
+	t.after(fixture.cleanup);
 	const calls = [];
 	const sentMessages = [];
 	const { handlers, shortcuts } = registerExtension({
 		exec: async (cmd, args) => {
 			calls.push({ cmd, args });
-			if (args.includes("--version")) return { code: 0, stdout: "tl version 1.0.0", stderr: "" };
-			if (args.includes("ready")) return { code: 0, stdout: taskJson("task-plan"), stderr: "" };
-			return { code: 0, stdout: "[]", stderr: "" };
+			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
 		},
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
 	});
 	const { ctx, notifications } = makeCommandContext();
-	ctx.cwd = cwd;
+	ctx.cwd = fixture.cwd;
 
 	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
 	await shortcuts.get("alt+p").handler(ctx);
@@ -234,19 +221,16 @@ test("Alt+p sends plan request for top ready task without claiming", async () =>
 	assert.deepEqual(notifications.at(-1), { message: "Sent plan request for task-plan to the agent.", level: "info" });
 });
 
-test("Alt+i notifies when cached overlay snapshot has no ready task", async () => {
-	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-test-"));
-	mkdirSync(join(cwd, ".tl"));
+test("Alt+i notifies when cached overlay snapshot has no ready task", async (t) => {
+	const fixture = await createLedgerFixture();
+	t.after(fixture.cleanup);
 	const sentMessages = [];
 	const { handlers, shortcuts } = registerExtension({
-		exec: async (_cmd, args) => {
-			if (args.includes("--version")) return { code: 0, stdout: "tl version 1.0.0", stderr: "" };
-			return { code: 0, stdout: "[]", stderr: "" };
-		},
+		exec: async () => assert.fail("empty-ledger reads must not invoke the CLI"),
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
 	});
 	const { ctx, notifications } = makeCommandContext();
-	ctx.cwd = cwd;
+	ctx.cwd = fixture.cwd;
 
 	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
 	await shortcuts.get("alt+i").handler(ctx);
@@ -255,24 +239,40 @@ test("Alt+i notifies when cached overlay snapshot has no ready task", async () =
 	assert.deepEqual(notifications.at(-1), { message: "No ready task available for Alt+i.", level: "info" });
 });
 
-test("session start renders a live task ledger overlay when a ledger exists", async () => {
-	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-test-"));
-	mkdirSync(join(cwd, ".tl"));
-	const calls = [];
-	const { handlers } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			if (args.includes("--version")) return { code: 0, stdout: "tl version 1.0.0", stderr: "" };
-			if (args.includes("ready")) return { code: 0, stdout: taskJson("task-ready"), stderr: "" };
-			if (args.includes("in_progress")) return { code: 0, stdout: taskJson("task-active"), stderr: "" };
-			if (args.includes("blocked") || args.includes("pending_human") || args.includes("stale")) return { code: 0, stdout: "[]", stderr: "" };
-			throw new Error(`unexpected args: ${args.join(" ")}`);
+test("Alt+i reports a claim CLI failure without sending an agent request", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-top", title: "Example task" }]);
+	t.after(fixture.cleanup);
+	const sentMessages = [];
+	const { handlers, shortcuts } = registerExtension({
+		exec: async (_cmd, args) => {
+			assert.ok(args.includes("claim"));
+			return { code: 1, stdout: "", stderr: "tl executable not found" };
 		},
+		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
+	});
+	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+
+	await handlers.find((handler) => handler.event === "session_start").handler({}, ctx);
+	await shortcuts.get("alt+i").handler(ctx);
+
+	assert.equal(sentMessages.length, 0);
+	assert.deepEqual(notifications.at(-1), { message: "tl executable not found", level: "error" });
+});
+
+test("session start renders a live task ledger overlay when a ledger exists", async (t) => {
+	const fixture = await createLedgerFixture([
+		{ id: "task-ready", title: "Ready task" },
+		{ id: "task-active", title: "Active task", status: "in_progress" },
+	]);
+	t.after(fixture.cleanup);
+	const { handlers } = registerExtension({
+		exec: async () => assert.fail("overlay reads must not invoke the CLI"),
 	});
 	const widgets = new Map();
 	const statuses = [];
 	const ctx = {
-		cwd,
+		cwd: fixture.cwd,
 		signal: undefined,
 		hasUI: true,
 		ui: {
@@ -284,9 +284,7 @@ test("session start renders a live task ledger overlay when a ledger exists", as
 
 	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
 
-	assert.equal(calls.length, 7);
-	assert.ok(calls.every((call) => call.args[1] === "never"));
-	assert.deepEqual(statuses.at(-1), { key: "pi-tl", value: "tl 1.0.0: ○1 ◐1" });
+	assert.deepEqual(statuses.at(-1), { key: "pi-tl", value: "tl: ○1 ◐1" });
 	const widget = widgets.get("pi-tl-overlay");
 	assert.equal(widget.options.placement, "aboveEditor");
 	const component = widget.value({ requestRender: () => {} }, testTheme);
@@ -337,19 +335,17 @@ test("tl-capture sends rough todos to the agent without creating tasks", async (
 	assert.deepEqual(notifications, [{ message: "Sent captured todos to the agent for refinement.", level: "info" }]);
 });
 
-test("tl-board opens keyboard navigable overlay and sends selected action", async () => {
-	const calls = [];
+test("tl-board opens keyboard navigable overlay and sends selected action", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-board", title: "Example task", tags: ["ux"] }]);
+	t.after(fixture.cleanup);
 	const sentMessages = [];
 	let rendered = [];
 	const { commands } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: taskJson("task-board"), stderr: "" };
-			return { code: 0, stdout: "[]", stderr: "" };
-		},
+		exec: async () => assert.fail("board reads must not invoke the CLI"),
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
 	});
 	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
 	ctx.ui.custom = async (factory, options) => {
 		assert.equal(options.overlay, true);
 		const component = factory(
@@ -367,7 +363,6 @@ test("tl-board opens keyboard navigable overlay and sends selected action", asyn
 
 	await commands.get("tl-board").handler("", ctx);
 
-	assert.equal(calls.length, 3);
 	assert.match(rendered.join("\n"), /Task Ledger Board/);
 	assert.match(rendered.join("\n"), /○ task-board ▲ Example task/);
 	assert.doesNotMatch(rendered.join("\n"), /#ux/);
@@ -377,17 +372,15 @@ test("tl-board opens keyboard navigable overlay and sends selected action", asyn
 	assert.deepEqual(notifications, [{ message: "Sent implement request for task-board to the agent.", level: "info" }]);
 });
 
-test("Task Ledger board shortcut opens modal", async () => {
-	const calls = [];
+test("Task Ledger board shortcut opens modal", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-shortcut", title: "Example task" }]);
+	t.after(fixture.cleanup);
 	let opened = false;
 	const { shortcuts } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: taskJson("task-shortcut"), stderr: "" };
-			return { code: 0, stdout: "[]", stderr: "" };
-		},
+		exec: async () => assert.fail("board reads must not invoke the CLI"),
 	});
 	const { ctx } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
 	ctx.ui.custom = async (factory, options) => {
 		opened = true;
 		assert.equal(options.overlay, true);
@@ -407,24 +400,26 @@ test("Task Ledger board shortcut opens modal", async () => {
 	await shortcuts.get("alt+l").handler(ctx);
 
 	assert.equal(opened, true);
-	assert.equal(calls.length, 3);
 });
 
-test("tl-board remove lifecycle force-removes open tasks", async () => {
+test("tl-board remove lifecycle force-removes open tasks", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-remove", title: "Example task" }]);
+	t.after(fixture.cleanup);
 	const calls = [];
 	let removed = false;
 	const { commands } = registerExtension({
 		exec: async (cmd, args) => {
 			calls.push({ cmd, args });
-			if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: removed ? "[]" : taskJson("task-remove"), stderr: "" };
 			if (args.includes("remove")) {
 				removed = true;
+				rmSync(join(fixture.root, ".tl", "tasks", "task-remove.md"));
 				return { code: 0, stdout: "Removed task-remove", stderr: "" };
 			}
-			return { code: 0, stdout: "[]", stderr: "" };
+			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
 		},
 	});
 	const { ctx } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
 	ctx.ui.custom = async (_factory, options) => {
 		assert.equal(options.overlay, true);
 		return { action: "remove", id: "task-remove" };
@@ -442,18 +437,17 @@ test("tl-board remove lifecycle force-removes open tasks", async () => {
 	assert.equal(removed, true);
 });
 
-test("tl-board shows task details inside the modal", async () => {
-	const calls = [];
+test("tl-board shows task details inside the modal", async (t) => {
+	const fixture = await createLedgerFixture([
+		{ id: "task-detail", title: "Example task", description: "task-detail full details" },
+	]);
+	t.after(fixture.cleanup);
 	let rendered = [];
 	const { commands } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			if (args.includes("ready") || args.includes("--all")) return { code: 0, stdout: taskJson("task-detail"), stderr: "" };
-			if (args.includes("show")) return { code: 0, stdout: "task-detail full details", stderr: "" };
-			return { code: 0, stdout: "[]", stderr: "" };
-		},
+		exec: async () => assert.fail("board detail reads must not invoke the CLI"),
 	});
 	const { ctx, widgets } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
 	ctx.ui.custom = async (factory, options) => {
 		assert.equal(options.overlay, true);
 		const component = factory(
@@ -465,15 +459,16 @@ test("tl-board shows task details inside the modal", async () => {
 			},
 		);
 		component.handleInput("\r");
-		await new Promise((resolve) => setImmediate(resolve));
-		rendered = component.render(100);
+		for (let attempt = 0; attempt < 20; attempt++) {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			rendered = component.render(100);
+			if (!rendered.join("\n").includes("Loading task details")) break;
+		}
 		return ctx.ui.customResult;
 	};
 
 	await commands.get("tl-board").handler("", ctx);
 
-	assert.equal(calls.length, 4);
-	assert.deepEqual(calls.at(-1).args, ["--color", "never", "show", "task-detail"]);
 	assert.match(rendered.join("\n"), /task-detail full details/);
 	assert.match(rendered.join("\n"), /\[bg\]/);
 	assert.equal(widgets.has("pi-tl"), false);

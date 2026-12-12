@@ -56,5 +56,8 @@
   "files": [
     "src",
     "README.md"
-  ]
+  ],
+  "dependencies": {
+    "@aholbreich/tl-sdk": "^0.12.2"
+  }
 }

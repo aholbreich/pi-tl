@@ -14,6 +14,7 @@ npm install --no-audit --no-fund --ignore-scripts "./$archive" "${peers[@]}"
 PI_CODING_AGENT_DIR="$work/agent" node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { DefaultResourceLoader } from '@earendil-works/pi-coding-agent';
 const loader = new DefaultResourceLoader({
   cwd: process.cwd(), agentDir: process.env.PI_CODING_AGENT_DIR,
@@ -23,6 +24,13 @@ const loader = new DefaultResourceLoader({
 await loader.reload();
 const { extensions, errors } = loader.getExtensions();
 assert.deepEqual(errors, []);
-assert.ok(extensions.some(extension => extension.commands.has('tl-board')), 'Expected the packed extension to register /tl-board');
-console.log('Packed extension registered /tl-board');
+const board = extensions.find(extension => extension.commands.has('tl-board'))?.commands.get('tl-board');
+assert.ok(board, 'Expected the packed extension to register /tl-board');
+await mkdir('.tl/tasks', { recursive: true });
+await writeFile('.tl/config.yaml', 'version: 1\n');
+const notices = [];
+process.env.PATH = ''; // Exercise the installed read path without access to tl.
+await board.handler('', { cwd: process.cwd(), ui: { notify: (...args) => notices.push(args) } });
+assert.deepEqual(notices, [['No task ledger tasks found.', 'info']]);
+console.log('Packed extension read an empty ledger with /tl-board');
 JS

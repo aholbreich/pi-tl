@@ -1,3 +1,4 @@
+@tl-board
 Feature: Task Ledger board navigation
   As a developer using the coding agent
   I want to browse and act on task ledger tasks through a keyboard-navigable overlay
@@ -47,6 +48,26 @@ Feature: Task Ledger board navigation
     Then the board displays the task "task-subscribe" under section "Waiting"
     And the board displays the task "task-discovery" under section "Blocked"
 
+  Scenario: Tasks are ordered by priority and then by ID
+    Given a task ledger repository has the following tasks:
+      | id          | title             | status | priority |
+      | task-zlow   | Polish help text  | open   | low      |
+      | task-zhigh  | Repair deployment | open   | high     |
+      | task-ahigh  | Restore backups   | open   | high     |
+      | task-medium | Review metrics    | open   | medium   |
+    When the task ledger board overlay is opened
+    Then the board lists tasks in this order:
+      | id          |
+      | task-ahigh  |
+      | task-zhigh  |
+      | task-medium |
+      | task-zlow   |
+
+  Scenario: A board opened from a child directory discovers the parent ledger
+    Given a parent task ledger repository has a ready task "task-parent"
+    When the task ledger board overlay is opened from its child directory
+    Then the board displays the task "task-parent" under section "Ready"
+
   Scenario: Readers can inspect the prerequisites of a waiting task
     Given a task ledger repository has the following tasks:
       | id             | title       | status | priority | depends-on |
@@ -54,7 +75,7 @@ Feature: Task Ledger board navigation
       | task-subscribe | Add sources | open   | high     | task-fetch |
     And the task ledger board overlay is opened
     When the user opens the details of task "task-subscribe"
-    Then the board shows "Depends On: task-fetch"
+    Then the board shows dependency "task-fetch"
 
   Scenario: Open the board via the Alt+L keyboard shortcut
     Given a task ledger repository is active

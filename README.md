@@ -2,7 +2,7 @@
 
 Pi extension package for [`tl`](https://github.com/aholbreich/tl), the Git-native TaskLedger CLI.
 
-This package shells out to the local `tl` binary. It does not bundle or install `tl`.
+The board and summary read `.tl/` through the bundled TypeScript SDK dependency. Writes still use the local `tl` binary; the extension does not install it.
 
 ![Task Ledger modal board showing active and closed tasks](docs/images/tl-board.png)
 
@@ -11,8 +11,8 @@ This package shells out to the local `tl` binary. It does not bundle or install 
 ## Requirements
 
 - [Pi](https://pi.dev) installed and configured with a model/provider
-- `tl` 0.9.0 or newer installed separately and available on `PATH` — see [tl installation options](https://github.com/aholbreich/tl#installation-options)
-- Start Pi in the repository root containing `.tl/`; the extension does not search parent directories for a ledger
+- For initialization, task changes, and agent CLI workflows: `tl` 0.9.0 or newer installed separately and available on `PATH` — see [tl installation options](https://github.com/aholbreich/tl#installation-options)
+- For browsing: start Pi in a directory containing a project ledger (format version 1) or any of its subdirectories; no CLI is needed
 
 ## Installation
 
@@ -84,11 +84,11 @@ The board and summary overlay are interactive-terminal features. Agent tools kee
 
 ### Summary overlay
 
-A compact Task Ledger summary appears above the editor when the `tl` CLI is compatible, `.tl/` exists, and there is ready, in-progress, blocked, pending, or stale work. The footer shows the installed `tl` version and colored counts, for example `tl 0.9.0: ○3 ▲1` (three ready, one blocked).
+The summary shows actionable work above the editor. The footer shows counts, for example `tl: ○3 ▲1` (three ready, one blocked). Expired claims remain Active in the summary but appear under Stale claims on the board. Ready shortcuts skip them and target open, ready work in priority order (high to low), then by task ID.
 
-If the CLI cannot run, the footer shows red `tl: not found`; an incompatible or unrecognized version produces a yellow `incompatible` warning instead of a task summary. A compatible CLI without `.tl/` shows dim `no ledger`. CLI detection is cached for the session: use `/reload` after installing or upgrading `tl`.
+With no ledger the footer shows `tl: no ledger`; an empty ledger shows `tl: 0r`. An invalid or unsupported ledger shows `tl: !` with an explanation in the summary. These states do not depend on which CLI is installed.
 
-The summary refreshes from `tl` JSON output on session start/reload, after every agent turn (including CLI calls and `tl_bulk_create`), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It does not watch external ledger edits continuously; hide and show it to refresh while idle.
+The summary refreshes from the SDK on session start/reload, after every agent turn (including CLI calls and `tl_bulk_create`), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It does not watch external ledger edits continuously; hide and show it to refresh while idle.
 
 - `Alt+T` - hide/show the summary during the current session; showing it refreshes the snapshot
 - `Alt+I` - claim the first Ready task in the cached summary, then ask the agent to implement it
@@ -102,7 +102,7 @@ The dim `↳ Alt: i implement · r refine · p plan` legend is nested beneath th
 | Key | Action |
 | --- | --- |
 | `↑`/`↓` or `k`/`j` | Move through the list, or scroll the task details |
-| `Enter` or `d` | Open selected task details (`tl show`) |
+| `Enter` or `d` | Open selected task details |
 | `Esc` or `q` | Return from details to the list; close from the list |
 | `b` | Return from details to the list |
 | `a` | Toggle Focused/All in the list |
@@ -116,8 +116,7 @@ The board's **Waiting** (`◌`) section keeps open tasks that are not ready
 separate from explicitly **Blocked** tasks. Open a task's details with `enter`
 or `d` to inspect its **Depends On** information.
 
-**All** uses the complete `tl list --all --json` inventory, including
-Done/Cancelled and any unrecognized statuses under **Other**. Each task appears
+**All** uses the complete SDK task inventory, including Done/Cancelled. Each task appears
 once; stale claims take precedence over other non-closed sections. The passive
 overlay remains a compact actionable summary, not the full board inventory.
 The board normally opens in **Focused** view (excluding Done/Cancelled), but
@@ -148,7 +147,7 @@ Lint uses TypeScript's type information to flag ignored promises, promises used 
 
 Every branch push, pull request and release tag runs `npm ci` and `npm run verify` on Node 24. Any failure blocks, including Knip findings, and a failing tag is not published.
 
-The package smoke test needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and checks that Pi loads it and registers `/tl-board`. It doesn't call a model or run `tl`.
+The package smoke test needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and checks that Pi loads it and that `/tl-board` reads a temporary empty ledger. It doesn't call a model or run `tl`.
 
 CodeQL scans pull requests and `main` for security problems. Dependabot proposes weekly npm and GitHub Actions updates.
 

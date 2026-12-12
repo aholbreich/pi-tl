@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openTaskLedgerBoard } from "./board.js";
 import type { LifecycleAction } from "./board-state.js";
-import { getTlVersion, isTlAvailable, isTlVersionCompatible, MIN_TL_VERSION, runTl } from "./cli.js";
+import { getTlVersion, isTlAvailable, isTlVersionCompatible, MIN_TL_VERSION, runBoardWrite, runTl } from "./cli.js";
 import { hasLedger } from "./ledger.js";
 import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, type WorkflowAction } from "./prompts.js";
 
@@ -61,7 +61,7 @@ export function registerTlCommands(pi: ExtensionAPI, onLedgerChanged?: (ctx: Ext
 	pi.registerCommand("tl-triage", {
 		description: "Ask the agent to triage the task ledger for duplicates, gaps, stale items, and missing dependencies",
 		handler: async (_args, ctx) => {
-			if (!hasLedger(ctx)) {
+			if (!await hasLedger(ctx)) {
 				ctx.ui.notify("No task ledger found. Run /tl-init first.", "info");
 				return;
 			}
@@ -96,7 +96,7 @@ export function registerTlCommands(pi: ExtensionAPI, onLedgerChanged?: (ctx: Ext
 				ctx.ui.notify(`tl ${version} is older than the supported minimum ${MIN_TL_VERSION}. Upgrade using ${TL_INSTALL_GUIDE}. Initialization can still proceed.`, "warning");
 			}
 
-			if (hasLedger(ctx)) {
+			if (await hasLedger(ctx)) {
 				ctx.ui.notify("task ledger is already initialized in this repository.", "info");
 				return;
 			}
@@ -131,7 +131,7 @@ async function openBoardAndHandleSelection(pi: ExtensionAPI, ctx: ExtensionConte
 	// to ensure pi.exec runs fresh commands, not returning stale/cached data.
 	const execCtx = { cwd: ctx.cwd, signal: new AbortController().signal };
 	while (true) {
-		const selection = await openTaskLedgerBoard(pi, ctx, execCtx);
+		const selection = await openTaskLedgerBoard(ctx);
 		if (!selection) return;
 
 		if (selection.action === "cancel" || selection.action === "remove") {
@@ -159,7 +159,8 @@ async function confirmAndRunLifecycleAction(
 	if (!confirmed) return;
 
 	const reason = await ctx.ui.input(text.reasonTitle, text.reasonPlaceholder);
-	const run = await runTl(pi, execCtx, [action, id, "--message", reason || text.defaultReason, ...text.flags]);
+	const run = await runBoardWrite(pi, { ...execCtx, ui: ctx.ui }, [action, id, "--message", reason || text.defaultReason, ...text.flags]);
+	if (!run) return;
 	if (run.exitCode !== 0) {
 		ctx.ui.notify(run.stderr.trim() || `${text.verb} failed`, "error");
 		return;
