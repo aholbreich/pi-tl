@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { addOptional, addTags } from "./args.js";
 import { runTl } from "./cli.js";
-import { discoverLedger } from "./ledger.js";
+import type { LedgerService } from "./ledger-service.js";
 import { Priority } from "./schemas.js";
 
 type FailedCreation = {
@@ -21,7 +21,7 @@ type FailedCreation = {
  * second surface that drifts from upstream. Keep only helpers that compose
  * multiple tl calls or provide extension-specific orchestration.
  */
-export function registerTlTools(pi: ExtensionAPI): void {
+export function registerTlTools(pi: ExtensionAPI, ledgerService: LedgerService): void {
 	// tl_bulk_create composes multiple tl create calls and builds a summary report.
 	// It uses runTl() directly instead of asking the model to make several tool
 	// calls, so it can aggregate individual results and report partial failures.
@@ -50,7 +50,7 @@ export function registerTlTools(pi: ExtensionAPI): void {
 			const created: unknown[] = [];
 			const failed: FailedCreation[] = [];
 
-			const ledger = await discoverLedger(ctx);
+			const ledger = await ledgerService.discover(ctx.cwd);
 			if (ledger.kind !== "available") {
 				return { content: [{ type: "text", text: ledger.message }], details: { created, failed, error: ledger.message }, isError: true };
 			}

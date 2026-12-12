@@ -1,8 +1,8 @@
 @tl-init
 Feature: Task Ledger initialization compatibility guidance
   As a developer setting up Task Ledger
-  I want a warning when the CLI is older than the supported minimum
-  So that I can choose to upgrade without losing the option to initialize
+  I want a warning when the CLI is missing or older than the supported minimum
+  So that I can choose to install or upgrade without losing the option to initialize
 
   Scenario Outline: An older CLI warns without preventing initialization
     Given the initialization CLI version is "<version>"
@@ -45,8 +45,8 @@ Feature: Task Ledger initialization compatibility guidance
     When the user declines Task Ledger initialization
     Then the task ledger is not initialized
 
-  Scenario: An unavailable CLI provides manual installation guidance
+  Scenario: An unavailable CLI warns with installation guidance and still initializes
     Given the initialization CLI is unavailable
-    When the user requests Task Ledger initialization
+    When the user confirms Task Ledger initialization
     Then the user receives official CLI installation guidance
-    And the task ledger is not initialized
+    And the task ledger is initialized

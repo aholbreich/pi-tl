@@ -4,15 +4,16 @@ import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUns
 import { loadTlModule } from "./helpers.mjs";
 
 const { TaskLedgerOverlay } = loadTlModule("task-summary-overlay.ts");
+const { LedgerService } = loadTlModule("ledger-service.ts");
 
 const theme = {
 	fg: (color, text) => `[${color}]${text}[/${color}]`,
 };
 
-async function refreshOverlay(t, fixture, pi) {
+async function refreshOverlay(t, fixture) {
 	const statuses = [];
 	const widgets = [];
-	const overlay = pi === undefined ? new TaskLedgerOverlay() : new TaskLedgerOverlay(pi);
+	const overlay = new TaskLedgerOverlay(new LedgerService());
 	t.after(() => overlay.dispose());
 	await overlay.refresh({
 		cwd: fixture.cwd,
@@ -27,13 +28,11 @@ async function refreshOverlay(t, fixture, pi) {
 	return { overlay, statuses, widgets };
 }
 
-test("overlay reports no ledger without probing the CLI", async (t) => {
+test("overlay reports no ledger", async (t) => {
 	const fixture = createDirectoryFixture({ child: true });
 	t.after(fixture.cleanup);
-	let cliCalls = 0;
-	const result = await refreshOverlay(t, fixture, { exec: async () => { cliCalls += 1; } });
+	const result = await refreshOverlay(t, fixture);
 
-	assert.equal(cliCalls, 0);
 	assert.deepEqual(result.statuses.at(-1), { key: "pi-tl", value: "[dim]tl: no ledger[/dim]" });
 	assert.equal(result.widgets.at(-1).value, undefined);
 });
@@ -93,6 +92,6 @@ for (const [label, arrange, pattern] of [
 }
 
 test("noninteractive overlay does not read the ledger", async () => {
-	const overlay = new TaskLedgerOverlay({ exec: () => assert.fail("unexpected CLI call") });
+	const overlay = new TaskLedgerOverlay({ readSummary: () => assert.fail("unexpected ledger read") });
 	await overlay.refresh({ hasUI: false });
 });

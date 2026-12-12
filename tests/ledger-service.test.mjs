@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { openLedger } from "@aholbreich/tl-sdk";
+import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "./ledger-fixture.mjs";
+import { loadTlModule } from "./helpers.mjs";
+
+const { agentActor, LedgerService } = loadTlModule("ledger-service.ts");
+
+const service = new LedgerService();
+
+const tasks = [
+	{ id: "task-zlow", title: "Polish help text", priority: "low" },
+	{ id: "task-zhigh", title: "Repair deployment", priority: "high" },
+	{ id: "task-ahigh", title: "Restore backups", priority: "high" },
+	{ id: "task-medium", title: "Review metrics", priority: "medium" },
+	{ id: "task-stale", title: "Resume expired work", priority: "high", status: "stale" },
+	{ id: "task-active", title: "Current work", priority: "medium", status: "in_progress" },
+	{ id: "task-done", title: "Finished prerequisite", priority: "low", status: "done" },
+	{ id: "task-waiting", title: "Wait for active work", priority: "high", depends_on: ["task-active"] },
+];
+
+function ids(entries) {
+	return entries.map((entry) => entry.id);
+}
+
+test("LedgerService.readInventory reads a real SDK ledger and sorts priority then ID", async (t) => {
+	const fixture = await createLedgerFixture(tasks);
+	t.after(fixture.cleanup);
+
+	const result = await service.readInventory(fixture.cwd);
+
+	assert.deepEqual(ids(result.inventory), [
+		"task-ahigh", "task-stale", "task-waiting", "task-zhigh",
+		"task-active", "task-medium", "task-done", "task-zlow",
+	]);
+	assert.deepEqual(ids(result.ready), ["task-ahigh", "task-stale", "task-zhigh", "task-medium", "task-zlow"]);
+	assert.deepEqual(ids(result.stale), ["task-stale"]);
+});
+
+test("LedgerService.readInventory discovers a real SDK ledger from a child directory", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-parent", title: "Parent task", priority: "high" }], { child: true });
+	t.after(fixture.cleanup);
+
+	const result = await service.readInventory(fixture.cwd);
+
+	assert.deepEqual(ids(result.inventory), ["task-parent"]);
+	assert.deepEqual(ids(result.ready), ["task-parent"]);
+});
+
+test("LedgerService.showTask formats stable task details from the SDK", async (t) => {
+	const fixture = await createLedgerFixture([
+		{
+			id: "task-details",
+			title: "Inspect dependency details",
+			priority: "high",
+			depends_on: ["task-prerequisite"],
+			references: ["docs/design.md"],
+			description: "Explain the dependency before implementation.",
+		},
+		{ id: "task-prerequisite", title: "Prepare design", status: "done" },
+	]);
+	t.after(fixture.cleanup);
+
+	const text = await service.showTask(fixture.cwd, "task-details");
+
+	assert.match(text, /^ID: task-details$/m);
+	assert.match(text, /^Title: Inspect dependency details$/m);
+	assert.match(text, /^Priority: high$/m);
+	assert.match(text, /^Depends On:\n  - task-prerequisite$/m);
+	assert.match(text, /^References:\n  - docs\/design\.md$/m);
+	assert.match(text, /Explain the dependency before implementation\./);
+});
+
+test("LedgerService.showTask reports an empty dependency list explicitly", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-independent", title: "Independent task" }]);
+	t.after(fixture.cleanup);
+
+	assert.match(await service.showTask(fixture.cwd, "task-independent"), /^Depends On: none$/m);
+});
+
+for (const [label, arrange, code] of [
+	["missing", () => {}, "LEDGER_NOT_FOUND"],
+	["invalid", makeInvalidLedger, "INVALID_LEDGER"],
+	["unsupported", makeUnsupportedLedger, "UNSUPPORTED_LEDGER"],
+]) {
+	test(`LedgerService.readInventory preserves the SDK ${label} ledger error`, async (t) => {
+		const fixture = createDirectoryFixture();
+		t.after(fixture.cleanup);
+		arrange(fixture.cwd);
+
+		await assert.rejects(service.readInventory(fixture.cwd), { code });
+	});
+}
+
+function recorder() {
+	const notices = [];
+	return { notices, notify: (message, level) => notices.push({ message, level }) };
+}
+
+test("LedgerService.discover tells an absent ledger from an unsupported one", async (t) => {
+	const absent = createDirectoryFixture();
+	const unsupported = createDirectoryFixture();
+	t.after(absent.cleanup);
+	t.after(unsupported.cleanup);
+	makeUnsupportedLedger(unsupported.cwd);
+	const ready = await createLedgerFixture([], { child: true });
+	t.after(ready.cleanup);
+
+	assert.equal((await service.discover(absent.cwd)).kind, "absent");
+	assert.equal((await service.discover(unsupported.cwd)).kind, "error");
+	assert.deepEqual(await service.discover(ready.cwd), { kind: "available" });
+});
+
+test("agentActor derives a stable actor from the session ID", () => {
+	assert.equal(agentActor("session-7f3a"), "pi:session-7f3a");
+});
+
+test("LedgerService.init creates a real ledger exactly at the directory and refuses to adopt an existing one", async (t) => {
+	const fixture = createDirectoryFixture();
+	t.after(fixture.cleanup);
+	const first = recorder();
+
+	assert.equal(await service.init(fixture.cwd, first.notify), true);
+	assert.ok(existsSync(join(fixture.cwd, ".tl", "config.yaml")));
+	assert.deepEqual(first.notices, []);
+
+	const second = recorder();
+	assert.equal(await service.init(fixture.cwd, second.notify), false);
+	assert.equal(second.notices.at(-1).level, "error");
+	assert.match(second.notices.at(-1).message, /already exists/i);
+});
+
+test("LedgerService.claim records the actor on the task and reports a rejected claim without changing it", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-login" }]);
+	t.after(fixture.cleanup);
+	const notices = recorder();
+
+	assert.equal(await service.claim(fixture.cwd, "task-login", "pi:session-7f3a", notices.notify), true);
+	const claimed = await service.readTask(fixture.cwd, "task-login");
+	assert.equal(claimed.status, "in_progress");
+	assert.equal(claimed.claim.actor, "pi:session-7f3a");
+
+	assert.equal(await service.claim(fixture.cwd, "task-login", "pi:other-session", notices.notify), false);
+	assert.deepEqual(notices.notices.filter(({ level }) => level === "error"), [
+		{ message: "Cannot claim task-login: it is actively claimed by another actor. Nothing changed.", level: "error" },
+	]);
+	assert.equal((await service.readTask(fixture.cwd, "task-login")).claim.actor, "pi:session-7f3a");
+});
+
+test("LedgerService.cancel and remove act as the human actor and keep the reason in history", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-login" }]);
+	t.after(fixture.cleanup);
+	const notices = recorder();
+	const ledger = await openLedger(fixture.cwd);
+
+	assert.equal(await service.cancel(fixture.cwd, "task-login", "Superseded by SSO", notices.notify), true);
+	const cancelled = await ledger.readTask("task-login");
+	assert.equal(cancelled.status, "cancelled");
+	assert.ok(cancelled.notes.some((note) => note.actor === "human" && note.message === "Superseded by SSO"));
+
+	assert.equal(await service.remove(fixture.cwd, "task-login", "Created by mistake", notices.notify), true);
+	await assert.rejects(ledger.readTask("task-login"), { code: "TASK_NOT_FOUND" });
+	const removal = (await ledger.history("task-login")).find((event) => event.event === "removed");
+	assert.equal(removal?.actor, "human");
+	assert.match(removal?.value ?? "", /Created by mistake/);
+	assert.deepEqual(notices.notices, []);
+});
+
+test("LedgerService.remove refuses a task that is not cancelled and leaves it in place", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-login" }]);
+	t.after(fixture.cleanup);
+	const notices = recorder();
+
+	assert.equal(await service.remove(fixture.cwd, "task-login", "Created by mistake", notices.notify), false);
+	assert.equal(notices.notices.at(-1).level, "error");
+	assert.equal((await service.readTask(fixture.cwd, "task-login")).status, "open");
+});
+
+test("LedgerService.cancel fails with an error for a task actively claimed by another actor and leaves it unchanged", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-active", status: "in_progress" }]);
+	t.after(fixture.cleanup);
+	const notices = recorder();
+
+	assert.equal(await service.cancel(fixture.cwd, "task-active", "Not needed", notices.notify), false);
+
+	assert.deepEqual(notices.notices.map(({ level }) => level), ["error"]);
+	const task = await service.readTask(fixture.cwd, "task-active");
+	assert.equal(task.status, "in_progress");
+	assert.equal(task.claim.actor, "test-suite");
+	assert.deepEqual(task.notes, []);
+});
+
+test("LedgerService warns about the fallback lock once per session across two writes", async (t) => {
+	const previous = process.env.TL_SDK_LOCK;
+	process.env.TL_SDK_LOCK = "fallback";
+	t.after(() => {
+		if (previous === undefined) delete process.env.TL_SDK_LOCK;
+		else process.env.TL_SDK_LOCK = previous;
+	});
+	const fixture = await createLedgerFixture([{ id: "task-one" }, { id: "task-two" }]);
+	t.after(fixture.cleanup);
+	const notices = recorder();
+	const session = new LedgerService();
+
+	assert.equal(await session.claim(fixture.cwd, "task-one", "pi:session-7f3a", notices.notify), true);
+	assert.equal(await session.claim(fixture.cwd, "task-two", "pi:session-7f3a", notices.notify), true);
+
+	const warnings = notices.notices.filter(({ level }) => level === "warning");
+	assert.equal(warnings.length, 1);
+	assert.match(warnings[0].message, /avoid concurrent writes.*CLI/);
+	assert.equal((await session.readTask(fixture.cwd, "task-two")).status, "in_progress");
+});

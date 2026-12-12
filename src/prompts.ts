@@ -1,18 +1,25 @@
 /** What the user can ask the agent to do with a task. */
 export type WorkflowAction = "implement" | "refine" | "review" | "plan";
 
-export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction): string {
+/** Agent identity for delegated work; `claimed` means Pi already claimed the task as this actor. */
+export type WorkflowActor = { actor: string; claimed?: boolean };
+
+export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction, identity?: WorkflowActor): string {
 	if (action === "implement") {
+		const actor = identity ? ` --actor ${identity.actor}` : "";
+		const claim = identity?.claimed
+			? `Pi already claimed ${id} as ${identity.actor}. Use --actor ${identity.actor} for every tl command that changes this task, including tl claim ${id}${actor} to renew the lease.`
+			: `Claim the task with tl claim ${id}${actor} before editing.`;
 		return `Implement task ${id}.
 
 Workflow:
 1. Inspect context with tl show ${id} and tl history ${id}.
-2. Claim the task with tl claim ${id} before editing.
+2. ${claim}
 3. When it's not a trivial new feature task, create a new BDD feature first.
 4. Make focused changes for the task.
 5. Run relevant verification.
-6. Add tl note ${id} -m "..." with meaningful progress/test results.
-7. Close with tl close ${id} only when done and verified; otherwise use tl block, tl pending, tl cancel, or tl release as appropriate.`;
+6. Add tl note ${id}${actor} -m "..." with meaningful progress/test results.
+7. Close with tl close ${id}${actor} only when done and verified; otherwise use tl block, tl pending, tl cancel, or tl release as appropriate.`;
 	}
 
 	if (action === "refine") {

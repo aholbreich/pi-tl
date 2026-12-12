@@ -14,7 +14,8 @@ async function openBoard(t, tasks, options = {}) {
 	let component;
 	const notifications = [];
 	const { openTaskLedgerBoard } = loadTlModule("board.ts");
-	await openTaskLedgerBoard({
+	const { LedgerService } = loadTlModule("ledger-service.ts");
+	await openTaskLedgerBoard(new LedgerService(), {
 		cwd: fixture.cwd,
 		signal: undefined,
 		ui: {

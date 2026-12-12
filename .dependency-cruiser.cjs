@@ -16,14 +16,20 @@ module.exports = {
     },
     {
       name: 'ledger-access-does-not-know-ui', severity: 'error',
-      from: { path: '^src/(cli|ledger|ledger-queries)\\.ts$' },
+      from: { path: '^src/(cli|ledger-[a-z]+)\\.ts$' },
       to: { path: '^src/(agent-tools|board.*|commands|index|task-summary-overlay)\\.ts$' },
+    },
+    {
+      name: 'ledger-only-through-service', severity: 'error',
+      comment: 'Board, summary, commands and agent tools reach the ledger through ledger-service.ts.',
+      from: { path: '^src/', pathNot: '^src/ledger-(service|feedback)\\.ts$' },
+      to: { path: '@aholbreich/tl-sdk' },
     },
     {
       name: 'board-view-only-renders', severity: 'error',
       comment: 'Load data in board.ts and keep state changes in board-state.ts.',
       from: { path: '^src/board-view\\.ts$' },
-      to: { path: '^src/(board|cli|commands|index|ledger|ledger-queries)\\.ts$' },
+      to: { path: '^src/(board|cli|commands|index|ledger-[a-z]+)\\.ts$' },
     },
     {
       name: 'no-direct-child-process', severity: 'error',

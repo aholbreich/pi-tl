@@ -3,18 +3,18 @@ import { groupIntoSections, type BoardSection } from "./board-sections.js";
 import { boardEntries, BoardState, type BoardSelection } from "./board-state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./board-view.js";
 import { ledgerErrorMessage } from "./ledger-feedback.js";
-import { readInventory, showTask } from "./ledger-queries.js";
+import type { LedgerService } from "./ledger-service.js";
 
 const BOARD_OVERLAY_WIDTH = 80;
 
 type BoardTui = { requestRender(): void };
 
 /** Load the ledger and show the board until the user closes it or picks an action. */
-export async function openTaskLedgerBoard(ctx: ExtensionContext): Promise<BoardSelection | undefined> {
+export async function openTaskLedgerBoard(ledger: LedgerService, ctx: ExtensionContext): Promise<BoardSelection | undefined> {
 	const { cwd } = ctx;
 	let sections: BoardSection[];
 	try {
-		const { inventory, ready, stale } = await readInventory(cwd);
+		const { inventory, ready, stale } = await ledger.readInventory(cwd);
 		sections = groupIntoSections(inventory, ready, stale);
 	} catch (error) {
 		ctx.ui.notify(ledgerErrorMessage(error), "error");
@@ -27,7 +27,7 @@ export async function openTaskLedgerBoard(ctx: ExtensionContext): Promise<BoardS
 
 	return ctx.ui.custom<BoardSelection | undefined>(
 		(tui, theme, _keybindings, done) =>
-			new TaskLedgerBoardComponent(tui, theme, sections, (id) => showTask(cwd, id).catch(ledgerErrorMessage), done),
+			new TaskLedgerBoardComponent(tui, theme, sections, (id) => ledger.showTask(cwd, id).catch(ledgerErrorMessage), done),
 		{
 			overlay: true,
 			overlayOptions: {

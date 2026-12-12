@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { openLedger } from "@aholbreich/tl-sdk";
 import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 import { loadJiti } from "./helpers.mjs";
@@ -53,6 +53,7 @@ function makeCommandContext({ hasUI = true, selectChoice, selectChoices, editorT
 			signal: undefined,
 			hasUI,
 			isIdle: () => true,
+			sessionManager: { getSessionId: () => "session-7f3a" },
 			ui: {
 				theme: testTheme,
 				select: async (_title, labels) => choices.shift() ?? selectChoice ?? labels[0],
@@ -147,17 +148,12 @@ test("Alt+T toggles the live task ledger overlay", async (t) => {
 	assert.deepEqual(notifications.at(-1), { message: "Task Ledger overlay shown", level: "info" });
 });
 
-test("Alt+i claims and sends implement request for top ready task from overlay snapshot", async (t) => {
+test("Alt+i claims the top ready task as this session's agent and sends the implement request without the CLI", async (t) => {
 	const fixture = await createLedgerFixture([{ id: "task-top", title: "Example task" }]);
 	t.after(fixture.cleanup);
-	const calls = [];
 	const sentMessages = [];
 	const { handlers, shortcuts } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			if (args.includes("claim")) return { code: 0, stdout: "Claimed task-top", stderr: "" };
-			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
-		},
+		exec: async (_cmd, args) => assert.fail(`unexpected CLI call: ${args.join(" ")}`),
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
 	});
 	const { ctx, notifications } = makeCommandContext();
@@ -166,10 +162,12 @@ test("Alt+i claims and sends implement request for top ready task from overlay s
 	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
 	await shortcuts.get("alt+i").handler(ctx);
 
-	const claimCall = calls.find((call) => call.args.includes("claim") && call.args.includes("task-top"));
-	assert.ok(claimCall, "expected tl claim call for top ready task");
+	const task = await (await openLedger(fixture.cwd)).readTask("task-top");
+	assert.equal(task.status, "in_progress");
+	assert.equal(task.claim.actor, "pi:session-7f3a");
 	assert.equal(sentMessages.length, 1);
 	assert.match(sentMessages[0].message, /Implement task task-top/);
+	assert.match(sentMessages[0].message, /--actor pi:session-7f3a/);
 	assert.deepEqual(notifications.at(-1), { message: "Claimed task-top and sent implement request to the agent.", level: "info" });
 });
 
@@ -239,25 +237,30 @@ test("Alt+i notifies when cached overlay snapshot has no ready task", async (t) 
 	assert.deepEqual(notifications.at(-1), { message: "No ready task available for Alt+i.", level: "info" });
 });
 
-test("Alt+i reports a claim CLI failure without sending an agent request", async (t) => {
+test("Alt+i reports a claim rejected by another actor, sends no agent request and refreshes the overlay", async (t) => {
 	const fixture = await createLedgerFixture([{ id: "task-top", title: "Example task" }]);
 	t.after(fixture.cleanup);
 	const sentMessages = [];
 	const { handlers, shortcuts } = registerExtension({
-		exec: async (_cmd, args) => {
-			assert.ok(args.includes("claim"));
-			return { code: 1, stdout: "", stderr: "tl executable not found" };
-		},
+		exec: async (_cmd, args) => assert.fail(`unexpected CLI call: ${args.join(" ")}`),
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
 	});
 	const { ctx, notifications } = makeCommandContext();
 	ctx.cwd = fixture.cwd;
+	const statuses = [];
+	ctx.ui.setStatus = (key, value) => statuses.push({ key, value });
 
 	await handlers.find((handler) => handler.event === "session_start").handler({}, ctx);
+	assert.equal(statuses.at(-1).value, "tl: ○1");
+	await (await openLedger(fixture.cwd)).claim("task-top", { actor: "pi:another-session" });
 	await shortcuts.get("alt+i").handler(ctx);
 
 	assert.equal(sentMessages.length, 0);
-	assert.deepEqual(notifications.at(-1), { message: "tl executable not found", level: "error" });
+	assert.deepEqual(notifications.at(-1), {
+		message: "Cannot claim task-top: it is actively claimed by another actor. Nothing changed.", level: "error",
+	});
+	assert.equal(statuses.at(-1).value, "tl: ◐1");
+	assert.equal((await (await openLedger(fixture.cwd)).readTask("task-top")).claim.actor, "pi:another-session");
 });
 
 test("session start renders a live task ledger overlay when a ledger exists", async (t) => {
@@ -369,6 +372,7 @@ test("tl-board opens keyboard navigable overlay and sends selected action", asyn
 	assert.doesNotMatch(rendered.join("\n"), /\/open/);
 	assert.equal(sentMessages.length, 1);
 	assert.match(sentMessages[0].message, /Implement task task-board/);
+	assert.match(sentMessages[0].message, /tl claim task-board --actor pi:session-7f3a/);
 	assert.deepEqual(notifications, [{ message: "Sent implement request for task-board to the agent.", level: "info" }]);
 });
 
@@ -402,39 +406,97 @@ test("Task Ledger board shortcut opens modal", async (t) => {
 	assert.equal(opened, true);
 });
 
-test("tl-board remove lifecycle force-removes open tasks", async (t) => {
-	const fixture = await createLedgerFixture([{ id: "task-remove", title: "Example task" }]);
-	t.after(fixture.cleanup);
-	const calls = [];
-	let removed = false;
-	const { commands } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			if (args.includes("remove")) {
-				removed = true;
-				rmSync(join(fixture.root, ".tl", "tasks", "task-remove.md"));
-				return { code: 0, stdout: "Removed task-remove", stderr: "" };
-			}
-			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
-		},
-	});
-	const { ctx } = makeCommandContext();
-	ctx.cwd = fixture.cwd;
+function boardSelecting(ctx, selection) {
+	let opened = 0;
 	ctx.ui.custom = async (_factory, options) => {
 		assert.equal(options.overlay, true);
-		return { action: "remove", id: "task-remove" };
+		return opened++ === 0 ? selection : undefined;
 	};
-	ctx.ui.confirm = async () => true;
+}
+
+test("tl-board cancel confirms, asks for a reason and cancels through the SDK as the human actor", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-cancel", title: "Example task" }]);
+	t.after(fixture.cleanup);
+	const { commands } = registerExtension({ exec: async (_cmd, args) => assert.fail(`unexpected CLI call: ${args.join(" ")}`) });
+	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	boardSelecting(ctx, { action: "cancel", id: "task-cancel" });
+	ctx.ui.input = async () => "Superseded by SSO";
+
+	await commands.get("tl-board").handler("", ctx);
+
+	const task = await (await openLedger(fixture.cwd)).readTask("task-cancel");
+	assert.equal(task.status, "cancelled");
+	assert.ok(task.notes.some((note) => note.actor === "human" && note.message === "Superseded by SSO"));
+	assert.deepEqual(notifications.at(-1), { message: "Cancelled task-cancel.", level: "info" });
+});
+
+test("tl-board remove refuses a task that is not cancelled before asking for confirmation", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-remove", title: "Example task" }]);
+	t.after(fixture.cleanup);
+	const { commands } = registerExtension({ exec: async (_cmd, args) => assert.fail(`unexpected CLI call: ${args.join(" ")}`) });
+	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	boardSelecting(ctx, { action: "remove", id: "task-remove" });
+	ctx.ui.confirm = async () => assert.fail("must not ask to confirm a refused removal");
+
+	await commands.get("tl-board").handler("", ctx);
+
+	assert.equal(notifications.at(-1).level, "warning");
+	assert.match(notifications.at(-1).message, /Cannot remove task-remove while it is open\. Cancel it first/);
+	assert.equal((await (await openLedger(fixture.cwd)).readTask("task-remove")).status, "open");
+});
+
+test("tl-board remove deletes a cancelled task through the SDK as the human actor with the entered reason", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-remove", title: "Example task", status: "cancelled" }]);
+	t.after(fixture.cleanup);
+	const { commands } = registerExtension({ exec: async (_cmd, args) => assert.fail(`unexpected CLI call: ${args.join(" ")}`) });
+	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	boardSelecting(ctx, { action: "remove", id: "task-remove" });
+	const confirmations = [];
+	ctx.ui.confirm = async (title, message) => { confirmations.push({ title, message }); return true; };
 	ctx.ui.input = async () => "created by mistake";
 
 	await commands.get("tl-board").handler("", ctx);
 
-	const removeCall = calls.find((call) => call.args.includes("remove") && call.args.includes("task-remove"));
-	assert.ok(removeCall, "expected tl remove call");
-	assert.ok(removeCall.args.includes("--message"), "remove should include --message");
-	assert.ok(removeCall.args.includes("created by mistake"), "remove should include input reason");
-	assert.ok(removeCall.args.includes("--force"), "remove should include --force for open tasks");
-	assert.equal(removed, true);
+	assert.equal(confirmations.length, 1);
+	const ledger = await openLedger(fixture.cwd);
+	await assert.rejects(ledger.readTask("task-remove"), { code: "TASK_NOT_FOUND" });
+	const removal = (await ledger.history("task-remove")).find((event) => event.event === "removed");
+	assert.equal(removal?.actor, "human");
+	assert.match(removal?.value ?? "", /created by mistake/);
+	assert.deepEqual(notifications.filter(({ level }) => level !== "warning").map(({ message }) => message), ["Removed task-remove.", "No task ledger tasks found."]);
+});
+
+test("tl-board remove falls back to the default reason when the entered reason is blank", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-remove", title: "Example task", status: "cancelled" }]);
+	t.after(fixture.cleanup);
+	const { commands } = registerExtension();
+	const { ctx } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	boardSelecting(ctx, { action: "remove", id: "task-remove" });
+	ctx.ui.input = async () => "   ";
+
+	await commands.get("tl-board").handler("", ctx);
+
+	const removal = (await (await openLedger(fixture.cwd)).history("task-remove")).find((event) => event.event === "removed");
+	assert.match(removal?.value ?? "", /removed from board/);
+});
+
+test("tl-board declining a confirmation leaves the cancelled task in place", async (t) => {
+	const fixture = await createLedgerFixture([{ id: "task-remove", title: "Example task", status: "cancelled" }]);
+	t.after(fixture.cleanup);
+	const { commands } = registerExtension();
+	const { ctx } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	boardSelecting(ctx, { action: "remove", id: "task-remove" });
+	ctx.ui.confirm = async () => false;
+	ctx.ui.input = async () => assert.fail("must not ask for a reason after declining");
+
+	await commands.get("tl-board").handler("", ctx);
+
+	assert.equal((await (await openLedger(fixture.cwd)).readTask("task-remove")).status, "cancelled");
 });
 
 test("tl-board shows task details inside the modal", async (t) => {

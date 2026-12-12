@@ -128,6 +128,7 @@ async function registerInto(
     signal: undefined,
     hasUI: true,
     isIdle: () => true,
+    sessionManager: { getSessionId: () => "session-7f3a" },
     ui: {
       custom: (factory: unknown, _options: unknown) => {
         const component = (factory as (
@@ -232,12 +233,6 @@ When("the task ledger board overlay is opened from its child directory", async f
 When("the user presses the {string} key", function (this: BoardWorld, key: string) {
   assert.ok(this.component);
   this.component.handleInput(key);
-});
-
-When("the user selects that task and opens its details", async function (this: BoardWorld) {
-  assert.ok(this.component);
-  this.component.handleInput("\r");
-  await waitForTaskDetails(this);
 });
 
 When("the user presses the {string} shortcut", async function (this: BoardWorld, shortcut: string) {
@@ -386,41 +381,6 @@ Then("the selected task row uses a compact pointer", function (this: BoardWorld)
   const lines = this.component.render(BOARD_RENDER_WIDTH);
   const selected = lines.find((line) => line.includes("▸") && line.includes("task-borders"));
   assert.ok(selected, "expected selected row to use compact pointer");
-});
-
-When("the user requests to cancel that task", async function (this: BoardWorld) {
-  assert.ok(this.component);
-  this.component.handleInput("c");
-  const selection = this.result as { action: string; id: string } | undefined;
-  assert.ok(selection, "expected cancel selection");
-  // Simulate the lifecycle flow: confirm → input → runTl
-  const confirmed = await this.ctx.ui.confirm?.("", "") ?? true;
-  if (!confirmed) return;
-  const reason = await this.ctx.ui.input?.("", "") ?? "cancelled from board";
-  this.calls.push({ cmd: "tl", args: ["cancel", selection.id, "--message", reason] });
-});
-
-When("the user requests to remove that task", async function (this: BoardWorld) {
-  assert.ok(this.component);
-  this.component.handleInput("x");
-  const selection = this.result as { action: string; id: string } | undefined;
-  assert.ok(selection, "expected remove selection");
-  // Simulate the lifecycle flow: confirm → input → runTl
-  const confirmed = await this.ctx.ui.confirm?.("", "") ?? true;
-  if (!confirmed) return;
-  const reason = await this.ctx.ui.input?.("", "") ?? "created by mistake";
-  this.calls.push({ cmd: "tl", args: ["remove", selection.id, "--message", reason, "--force"] });
-});
-
-Then("the task {string} is cancelled", function (this: BoardWorld, taskId: string) {
-  assert.ok(this.calls.some(c => c.args.includes("cancel") && c.args.includes(taskId)), `expected tl cancel call for ${taskId}`);
-});
-
-Then("the task {string} is removed with a reason", function (this: BoardWorld, taskId: string) {
-  const call = this.calls.find(c => c.args.includes("remove") && c.args.includes(taskId));
-  assert.ok(call, `expected tl remove call for ${taskId}`);
-  assert.ok(call.args.includes("--message"), "expected remove to pass --message");
-  assert.ok(call.args.includes("--force"), "expected remove to pass --force for open tasks");
 });
 
 After({ tags: "@tl-board" }, function (this: BoardWorld) {

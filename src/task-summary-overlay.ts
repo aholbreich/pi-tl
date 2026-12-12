@@ -1,6 +1,6 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import { readSummary } from "./ledger-queries.js";
 import { isMissingLedger, ledgerErrorMessage } from "./ledger-feedback.js";
+import type { LedgerService } from "./ledger-service.js";
 import { renderTaskLine, type RenderedLine, type TaskSummary } from "./tasks.js";
 import { truncateText } from "./text.js";
 
@@ -47,6 +47,8 @@ export class TaskLedgerOverlay {
 	// after the await so a newer refresh won't be overwritten.
 	private refreshSerial = 0;
 	private hidden = false;
+
+	constructor(private readonly ledger: LedgerService) {}
 
 	/**
 	 * Update the stored UI context. Called on every refresh and toggle.
@@ -120,7 +122,7 @@ export class TaskLedgerOverlay {
 
 	private async loadSnapshot(cwd: string): Promise<OverlaySnapshot | undefined> {
 		try {
-			const { inventory, ready } = await readSummary(cwd);
+			const { inventory, ready } = await this.ledger.readSummary(cwd);
 			const readyIds = new Set(ready.map(task => task.id));
 			return {
 				inProgress: inventory.filter(task => task.status === "in_progress"),

@@ -89,22 +89,10 @@ Feature: Task Ledger board navigation
     And the task rows are framed with vertical border characters and inner padding
     And the selected task row uses a compact pointer
 
-  Scenario: Cancel a task from the detail view
-    Given the task ledger board is open with a task "task-cancel"
-    And the user selects that task and opens its details
-    When the user requests to cancel that task
-    Then the task "task-cancel" is cancelled
-
   Scenario: Press q in details view returns to list not close the board
     Given the task ledger board is showing task details
     When the user presses the "q" key
     Then the board returns to the list view
-
-  Scenario: Remove a task from the detail view with a reason
-    Given the task ledger board is open with a task "task-remove"
-    And the user selects that task and opens its details
-    When the user requests to remove that task
-    Then the task "task-remove" is removed with a reason
 
   Scenario: Long task details are clipped with a scroll indicator
     Given the task ledger board is open with a task "task-details" and long details

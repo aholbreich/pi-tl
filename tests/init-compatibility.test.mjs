@@ -27,48 +27,58 @@ function fixture(t, options) {
 	return result;
 }
 
-test("old CLI warns with detected/minimum versions and upgrade link, then confirms .tl/ creation", async (t) => {
+test("old CLI warns with detected/minimum versions and upgrade link, then confirms and creates .tl/ with the SDK", async (t) => {
 	const f = fixture(t, { version: "0.8.1" });
 	await f.run();
 	const warning = f.notifications.find((entry) => entry.level === "warning");
 	assert.match(warning?.message ?? "", /0\.8\.1.*0\.9\.0/);
 	assert.match(warning.message, /[Uu]pgrade.*https:\/\/github.com\/aholbreich\/tl/);
 	assert.equal(f.confirmations.length, 1);
-	assert.match(f.confirmations[0].message, /\.tl\//);
-	assert.doesNotMatch(f.confirmations[0].message, /\.taskledger/);
+	assert.equal(f.confirmations[0].message, `Create .tl/ in ${f.cwd}?`);
 	assert.equal(f.initialized(), true);
 	assert.equal(f.refreshCount(), 1);
-	assert.deepEqual(f.initCalls()[0].args, ["--color", "always", "init"]);
-	assert.equal(f.initCalls()[0].options.cwd, f.ctx.cwd);
-	assert.equal(f.initCalls()[0].options.signal, f.ctx.signal);
+	assert.deepEqual(f.unexpectedCliCalls(), []);
+	assert.deepEqual(f.notifications.at(-1), { message: `Initialized task ledger in ${f.cwd}.`, level: "info" });
 });
 
-test("existing ledger still warns without confirmation, initialization or refresh", async (t) => {
-	const f = fixture(t, { version: "0.8.1", existing: true });
+test("existing ledger still warns, reports it and asks for no confirmation, initialization or refresh", async (t) => {
+	const f = fixture(t, { version: "0.8.1" });
+	await f.makeLedger();
 	await f.run();
 	assert.ok(f.notifications.some((entry) => entry.level === "warning"));
-	assert.ok(f.notifications.some((entry) => /already initialized/.test(entry.message)));
+	assert.ok(f.notifications.some((entry) => entry.level === "info" && /already exists/.test(entry.message)));
 	assert.equal(f.confirmations.length, 0);
-	assert.equal(f.initCalls().length, 0);
+	assert.deepEqual(f.unexpectedCliCalls(), []);
+	assert.equal(f.refreshCount(), 0);
+});
+
+test("a ledger in a parent directory is reported without confirmation or a second ledger", async (t) => {
+	const f = fixture(t, { child: true });
+	await f.makeLedger();
+	await f.run();
+	assert.ok(f.notifications.some((entry) => entry.level === "info" && /parent directory/.test(entry.message)));
+	assert.equal(f.confirmations.length, 0);
+	assert.equal(f.initialized(), false);
 	assert.equal(f.refreshCount(), 0);
 });
 
 test("declining initialization never mutates the ledger or refreshes the overlay", async (t) => {
 	const f = fixture(t, { version: "0.8.1", confirm: false });
 	await f.run();
-	assert.equal(f.initCalls().length, 0);
+	assert.deepEqual(f.unexpectedCliCalls(), []);
 	assert.equal(f.initialized(), false);
 	assert.equal(f.refreshCount(), 0);
 });
 
 for (const options of [{ missing: true }, { versionCode: 1 }]) {
-	test(`unavailable CLI provides manual guidance without confirmation or installation: ${JSON.stringify(options)}`, async (t) => {
+	test(`unavailable CLI warns with install guidance and still initializes after confirmation: ${JSON.stringify(options)}`, async (t) => {
 		const f = fixture(t, options);
 		await f.run();
-		assert.ok(f.notifications.some((entry) => /PATH/.test(entry.message) && /installation-options/.test(entry.message)));
-		assert.equal(f.confirmations.length, 0);
-		assert.equal(f.initCalls().length, 0);
-		assert.equal(f.refreshCount(), 0);
+		assert.ok(f.notifications.some((entry) => entry.level === "warning" && /PATH/.test(entry.message) && /installation-options/.test(entry.message)));
+		assert.equal(f.confirmations.length, 1);
+		assert.equal(f.initialized(), true);
+		assert.equal(f.refreshCount(), 1);
+		assert.deepEqual(f.unexpectedCliCalls(), []);
 	});
 }
 
@@ -81,23 +91,13 @@ test("unrecognized version warns without falsely calling it incompatible", async
 	assert.equal(f.initialized(), true);
 });
 
-for (const options of [
-	{ initResult: { code: 1, stderr: "permission denied" } },
-	{ initResult: { killed: true } },
-	{ initError: new Error("spawn tl ENOENT") },
-]) {
-	test(`failed initialization reports an error and never reports success: ${JSON.stringify(options)}`, async (t) => {
-		const f = fixture(t, options);
-		await f.run();
-		assert.ok(f.notifications.some((entry) => entry.level === "error"));
-		assert.equal(f.statuses.length, 0);
-		assert.equal(f.refreshCount(), 0);
-		assert.equal(f.initialized(), false);
-	});
-}
-
-test("noninteractive initialization keeps color disabled", async (t) => {
-	const f = fixture(t, { hasUI: false });
+test("failed initialization reports an error and never reports success", async (t) => {
+	const f = fixture(t);
+	f.blockLedgerPath();
 	await f.run();
-	assert.deepEqual(f.initCalls()[0].args, ["--color", "never", "init"]);
+	assert.ok(f.notifications.some((entry) => entry.level === "error" && /initialization failed/i.test(entry.message)));
+	assert.ok(!f.notifications.some((entry) => /Initialized task ledger/.test(entry.message)));
+	assert.equal(f.statuses.length, 0);
+	assert.equal(f.refreshCount(), 0);
+	assert.equal(f.initialized(), false);
 });

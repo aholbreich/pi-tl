@@ -2,7 +2,7 @@
 
 Pi extension package for [`tl`](https://github.com/aholbreich/tl), the Git-native TaskLedger CLI.
 
-The board and summary read `.tl/` through the bundled TypeScript SDK dependency. Writes still use the local `tl` binary; the extension does not install it.
+The board, summary, `/tl-init` and the board and shortcut actions use the bundled TypeScript SDK; they need no `tl` binary. The agent's own ledger work still runs the `tl` CLI, which the extension does not install.
 
 ![Task Ledger modal board showing active and closed tasks](docs/images/tl-board.png)
 
@@ -11,8 +11,8 @@ The board and summary read `.tl/` through the bundled TypeScript SDK dependency.
 ## Requirements
 
 - [Pi](https://pi.dev) installed and configured with a model/provider
-- For initialization, task changes, and agent CLI workflows: `tl` 0.9.0 or newer installed separately and available on `PATH` — see [tl installation options](https://github.com/aholbreich/tl#installation-options)
-- For browsing: start Pi in a directory containing a project ledger (format version 1) or any of its subdirectories; no CLI is needed
+- For agent workflows: `tl` 0.9.0 or newer installed separately and available on `PATH` — see [tl installation options](https://github.com/aholbreich/tl#installation-options)
+- Start Pi in a directory containing a project ledger (format version 1) or any of its subdirectories; browsing, initialization and board actions need no CLI
 
 ## Installation
 
@@ -39,9 +39,9 @@ tl init                         # once per repository; creates .tl/
 pi
 ```
 
-Alternatively, start Pi in the repository root and use `/tl-init` to initialize after confirmation. Restart Pi or run `/reload` if you installed the extension during an existing session. Accept Pi's project trust prompt for project-local packages only in repositories you trust.
+Alternatively, start Pi in the repository root and use `/tl-init`: after confirmation it creates `.tl/` in the current directory without the CLI, and never touches an existing ledger in this or a parent directory. Restart Pi or run `/reload` if you installed the extension during an existing session. Accept Pi's project trust prompt for project-local packages only in repositories you trust.
 
-`/tl-init` checks the CLI even when a ledger already exists. Versions below 0.9.0 receive an upgrade warning; unknown versions receive a compatibility warning. Neither warning blocks initialization, which still requires confirmation. A genuine prerelease such as `0.9.0-rc.1` is below the stable minimum. The CLI's Git build suffix (`0.9.0-0-db9cd9b`, meaning tag, commit count, and hash) is checked against its base release; build metadata does not affect compatibility. If the CLI cannot run, the command provides installation guidance rather than installing software automatically.
+Because agent workflows still use the CLI, `/tl-init` checks it even when a ledger already exists. A missing CLI produces installation guidance, versions below 0.9.0 an upgrade warning and unknown versions a compatibility warning. None of these block initialization, which still requires confirmation. A genuine prerelease such as `0.9.0-rc.1` is below the stable minimum. The CLI's Git build suffix (`0.9.0-0-db9cd9b`, meaning tag, commit count, and hash) is checked against its base release; build metadata does not affect compatibility. The command never installs software.
 
 Use `/tl-capture` to collect your first tasks, then `/tl-board` to browse them. An empty ledger has no task summary to display.
 
@@ -80,7 +80,7 @@ The board and summary overlay are interactive-terminal features. Agent tools kee
 - `/tl-capture [rough todos]` - open an editor, then ask the agent to refine the captured todos into tasks; task creation requires approval
 - `/tl-triage` - ask the agent to review duplicates, gaps, stale work, and missing dependencies; propose changes without applying them until approved
 - `/tl-board` or `Alt+L` - open the keyboard-navigable modal board
-- `/tl-init` - run the separately installed `tl init` after confirmation
+- `/tl-init` - create `.tl/` in the current directory after confirmation
 
 ### Summary overlay
 
@@ -91,7 +91,7 @@ With no ledger the footer shows `tl: no ledger`; an empty ledger shows `tl: 0r`.
 The summary refreshes from the SDK on session start/reload, after every agent turn (including CLI calls and `tl_bulk_create`), after compaction/tree navigation, and after successful initialization or board cancel/remove actions. It does not watch external ledger edits continuously; hide and show it to refresh while idle.
 
 - `Alt+T` - hide/show the summary during the current session; showing it refreshes the snapshot
-- `Alt+I` - claim the first Ready task in the cached summary, then ask the agent to implement it
+- `Alt+I` - claim the first Ready task in the cached summary for this Pi session (actor `pi:<session-id>`), then ask the agent to implement it as that actor. If the claim is rejected, for example because someone else claimed it meanwhile, nothing is sent to the agent
 - `Alt+R` - ask the agent to refine that first Ready task without claiming it
 - `Alt+P` - ask the agent to plan that first Ready task without claiming it
 
@@ -107,9 +107,9 @@ The dim `↳ Alt: i implement · r refine · p plan` legend is nested beneath th
 | `b` | Return from details to the list |
 | `a` | Toggle Focused/All in the list |
 | `i` / `r` / `v` / `p` | Ask the agent to implement / refine / review / plan the selected task |
-| `c` / `x` | In details only: cancel / remove after confirmation and a reason prompt |
+| `c` / `x` | In details only: cancel / remove after confirmation and a reason prompt; only cancelled tasks can be removed |
 
-Removing a task deletes it from the active ledger; cancel it instead to retain it as Cancelled. The board reopens after cancel/remove. Workflow actions close the board and send a request to the agent (queued as a follow-up if it is busy).
+Cancel and remove are recorded with the actor `human`. Removal follows the ledger format: cancel a task first, then remove it; its history is kept, and a task that others depend on cannot be removed. The board reopens after cancel/remove. Workflow actions close the board and send a request to the agent (queued as a follow-up if it is busy).
 
 The board's **Waiting** (`◌`) section keeps open tasks that are not ready
 (including tasks waiting on prerequisites) visible in both views. This is
@@ -159,7 +159,8 @@ Run `npm run arch` locally. It scans `src/` without running Pi and fails `npm ru
 
 - Extension modules must not form import cycles, even through intermediate files.
 - Pure logic (`args.ts`, `board-sections.ts`, `board-state.ts`, `keys.ts`, `prompts.ts`, `tasks.ts`, `text.ts`) may import one another, but not UI, Pi, Node, or other modules. Add new pure modules to the `PURE` pattern.
-- Ledger access (`cli.ts`, `ledger.ts`, `ledger-queries.ts`) must not import UI modules.
+- Only `ledger-service.ts` and `ledger-feedback.ts` import the ledger SDK. Board, summary, commands and agent tools share one `LedgerService` per Pi session.
+- Ledger access (`cli.ts`, `ledger-*.ts`) must not import UI modules.
 - `board-view.ts` only renders: `board.ts` loads the data and `board-state.ts` handles keys, selection and scrolling.
 - Extension code must not import Node’s `child_process` directly. Use `cli.ts` for CLI execution. This checks imports, not method calls: it cannot detect someone calling `pi.exec()` elsewhere.
 - Imports must resolve. The configuration reads `tsconfig.json`, maps `.js` specifiers back to `.ts` sources, and includes type-only imports. External dependencies are resolved but their internals are not traversed.

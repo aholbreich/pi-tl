@@ -1,7 +1,11 @@
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "../../tests/ledger-fixture.mjs";
+import { LedgerService } from "../../src/ledger-service.js";
 import { TaskLedgerOverlay } from "../../src/task-summary-overlay.js";
 
 const theme = {
@@ -15,8 +19,7 @@ interface OverlayStatusWorld {
 		fixture: Fixture;
 		statuses: Array<{ key: string; value: string }>;
 		widgets: unknown[];
-		cliInvocations: number;
-		passPiArgument: boolean;
+		brokenCli?: { directory: string; invocationMarker: string };
 		overlay?: TaskLedgerOverlay;
 	};
 }
@@ -31,8 +34,6 @@ function setFixture(world: OverlayStatusWorld, fixture: Fixture) {
 		fixture,
 		statuses: [],
 		widgets: [],
-		cliInvocations: 0,
-		passPiArgument: false,
 	};
 }
 
@@ -53,7 +54,11 @@ Given("a task ledger contains one ready task", async function (this: OverlayStat
 });
 
 Given("the tl CLI is unavailable to the overlay", function (this: OverlayStatusWorld) {
-	state(this).passPiArgument = true;
+	const directory = mkdtempSync(join(tmpdir(), "pi-tl-broken-cli-"));
+	const invocationMarker = join(directory, "invoked");
+	writeFileSync(join(directory, "tl"), `#!/bin/sh\ntouch "${invocationMarker}"\nexit 1\n`);
+	chmodSync(join(directory, "tl"), 0o755);
+	state(this).brokenCli = { directory, invocationMarker };
 });
 
 Given("an invalid task ledger exists in the working directory", function (this: OverlayStatusWorld) {
@@ -70,26 +75,24 @@ Given("an unsupported task ledger exists in the working directory", function (th
 
 async function refresh(world: OverlayStatusWorld, cwd: string) {
 	const current = state(world);
-	const pi = {
-		exec: async () => {
-			current.cliInvocations += 1;
-			throw new Error("tl is unavailable");
-		},
-	};
-	const overlay = current.passPiArgument
-		? Reflect.construct(TaskLedgerOverlay, [pi]) as TaskLedgerOverlay
-		: new TaskLedgerOverlay();
+	const overlay = new TaskLedgerOverlay(new LedgerService());
 	current.overlay = overlay;
-	await overlay.refresh({
-		cwd,
-		signal: undefined,
-		hasUI: true,
-		ui: {
-			theme,
-			setStatus: (key: string, value: string) => current.statuses.push({ key, value }),
-			setWidget: (_key: string, value: unknown) => current.widgets.push(value),
-		} as ExtensionUIContext,
-	});
+	const path = process.env.PATH;
+	if (current.brokenCli) process.env.PATH = [current.brokenCli.directory, path].join(delimiter);
+	try {
+		await overlay.refresh({
+			cwd,
+			signal: undefined,
+			hasUI: true,
+			ui: {
+				theme,
+				setStatus: (key: string, value: string) => current.statuses.push({ key, value }),
+				setWidget: (_key: string, value: unknown) => current.widgets.push(value),
+			} as ExtensionUIContext,
+		} as Parameters<TaskLedgerOverlay["refresh"]>[0]);
+	} finally {
+		process.env.PATH = path;
+	}
 }
 
 When("the task ledger overlay refreshes", async function (this: OverlayStatusWorld) {
@@ -117,7 +120,8 @@ Then("the task ledger overlay widget is visible", function (this: OverlayStatusW
 });
 
 Then("the overlay does not invoke the tl CLI", function (this: OverlayStatusWorld) {
-	assert.equal(state(this).cliInvocations, 0);
+	assert.ok(state(this).brokenCli, "expected the unavailable CLI to be installed on PATH");
+	assert.equal(existsSync(state(this).brokenCli!.invocationMarker), false);
 });
 
 function errorWidgetText(world: OverlayStatusWorld): string {
@@ -138,5 +142,6 @@ Then("the error widget identifies an unsupported task ledger", function (this: O
 
 After({ tags: "@overlay-status" }, function (this: OverlayStatusWorld) {
 	this.overlayStatus?.overlay?.dispose();
+	if (this.overlayStatus?.brokenCli) rmSync(this.overlayStatus.brokenCli.directory, { recursive: true, force: true });
 	this.overlayStatus?.fixture.cleanup();
 });

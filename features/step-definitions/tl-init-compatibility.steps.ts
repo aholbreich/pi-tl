@@ -17,8 +17,8 @@ Given("the initialization CLI is unavailable", function (this: InitWorld) {
   this.initFixture = createInitFixture(this.initOptions);
 });
 
-Given("the task ledger is already initialized", function (this: InitWorld) {
-  this.initFixture.makeLedger();
+Given("the task ledger is already initialized", async function (this: InitWorld) {
+  await this.initFixture.makeLedger();
 });
 
 When("the user confirms Task Ledger initialization", async function (this: InitWorld) {
@@ -51,25 +51,24 @@ Then("the user is told that CLI compatibility cannot be verified", function (thi
 
 Then("the task ledger is initialized", function (this: InitWorld) {
   assert.equal(this.initFixture.initialized(), true);
-  assert.equal(this.initFixture.initCalls().length, 1);
+  assert.deepEqual(this.initFixture.unexpectedCliCalls(), []);
   assert.equal(this.initFixture.refreshCount(), 1);
 });
 
 Then("the task ledger is not initialized", function (this: InitWorld) {
   assert.equal(this.initFixture.initialized(), false);
-  assert.equal(this.initFixture.initCalls().length, 0);
+  assert.deepEqual(this.initFixture.unexpectedCliCalls(), []);
 });
 
 Then("the task ledger is not reinitialized", function (this: InitWorld) {
-  assert.equal(this.initFixture.initCalls().length, 0);
+  assert.deepEqual(this.initFixture.unexpectedCliCalls(), []);
   assert.equal(this.initFixture.confirmations.length, 0);
   assert.equal(this.initFixture.initialized(), true);
 });
 
 Then("the user receives official CLI installation guidance", function (this: InitWorld) {
-  assert.ok(this.initFixture.notifications.some(({ message }) =>
-    message.includes("https://github.com/aholbreich/tl#installation-options")));
-  assert.equal(this.initFixture.confirmations.length, 0);
+  assert.ok(this.initFixture.notifications.some(({ message, level }) =>
+    level === "warning" && message.includes("https://github.com/aholbreich/tl#installation-options")));
 });
 
 After({ tags: "@tl-init" }, function (this: InitWorld) {

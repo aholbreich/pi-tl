@@ -1,17 +1,18 @@
-import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { initLedger } from "@aholbreich/tl-sdk";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadTlModule } from "./helpers.mjs";
 
+/**
+ * Drives /tl-init against a real temporary directory and the real SDK.
+ * The tl CLI is faked only for its version probe; any other CLI call is recorded as a violation.
+ */
 export function createInitFixture(options = {}) {
-	const cwd = mkdtempSync(join(tmpdir(), "pi-tl-init-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-tl-init-"));
+	const cwd = options.child ? join(root, "packages", "worker") : root;
+	if (options.child) mkdirSync(cwd, { recursive: true });
 	const ledger = join(cwd, ".tl");
-	const makeLedger = () => {
-		mkdirSync(join(ledger, "tasks"), { recursive: true });
-		writeFileSync(join(ledger, "config.yaml"), "version: 1\n");
-	};
-	if (options.existing) makeLedger();
 	const calls = [];
 	const notifications = [];
 	const confirmations = [];
@@ -23,23 +24,16 @@ export function createInitFixture(options = {}) {
 		registerShortcut: () => {},
 		exec: async (command, args, execOptions) => {
 			calls.push({ command, args, options: execOptions });
-			assert.equal(command, "tl", "initialization must not run an unverified installer");
-			if (args.includes("--version")) {
-				if (options.missing) throw new Error("spawn tl ENOENT");
-				return {
-					code: options.versionCode ?? 0,
-					stdout: `tl version ${options.version ?? "0.9.0"}\n`, stderr: "",
-				};
-			}
-			assert.ok(args.includes("init"), `unexpected command: ${args.join(" ")}`);
-			if (options.initError) throw options.initError;
-			const result = { code: 0, stdout: "Initialized task ledger.", stderr: "", ...options.initResult };
-			if (result.code === 0 && !result.killed) mkdirSync(ledger);
-			return result;
+			if (command !== "tl" || !args.includes("--version")) throw new Error(`unexpected CLI call: ${command} ${args.join(" ")}`);
+			if (options.missing) throw new Error("spawn tl ENOENT");
+			return {
+				code: options.versionCode ?? 0,
+				stdout: `tl version ${options.version ?? "0.9.0"}\n`, stderr: "",
+			};
 		},
 	};
 	const ctx = {
-		cwd, signal: new AbortController().signal, hasUI: options.hasUI ?? true,
+		cwd, signal: new AbortController().signal, hasUI: true,
 		ui: {
 			confirm: async (title, message) => {
 				confirmations.push({ title, message });
@@ -49,14 +43,16 @@ export function createInitFixture(options = {}) {
 			setStatus: (key, value) => statuses.push({ key, value }),
 		},
 	};
-	loadTlModule("commands.ts").registerTlCommands(pi, async () => { refreshCount++; });
+	const { LedgerService } = loadTlModule("ledger-service.ts");
+	loadTlModule("commands.ts").registerTlCommands(pi, new LedgerService(), async () => { refreshCount++; });
 	return {
-		calls, notifications, confirmations, statuses, ctx,
+		calls, notifications, confirmations, statuses, ctx, cwd,
 		run: () => commands.get("tl-init").handler("", ctx),
-		initialized: () => existsSync(ledger),
-		makeLedger,
-		initCalls: () => calls.filter((call) => call.args.includes("init")),
+		initialized: () => existsSync(join(ledger, "config.yaml")),
+		makeLedger: () => initLedger(root),
+		blockLedgerPath: () => writeFileSync(ledger, "not a directory"),
+		unexpectedCliCalls: () => calls.filter((call) => !call.args.includes("--version")),
 		refreshCount: () => refreshCount,
-		cleanup: () => rmSync(cwd, { recursive: true, force: true }),
+		cleanup: () => rmSync(root, { recursive: true, force: true }),
 	};
 }
