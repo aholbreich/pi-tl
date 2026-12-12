@@ -51,7 +51,8 @@
     "test:all": "node --test tests/*.test.mjs && cucumber-js",
     "release:dry": "node scripts/determine-version.js",
     "release-notes": "node scripts/release-notes.js",
-    "preversion": "node scripts/pre-version.js"
+    "preversion": "node scripts/pre-version.js",
+    "test:interop": "node --test tests/interop/*.test.mjs"
   },
   "files": [
     "src",

@@ -14,7 +14,6 @@ npm install --no-audit --no-fund --ignore-scripts "./$archive" "${peers[@]}"
 PI_CODING_AGENT_DIR="$work/agent" node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { DefaultResourceLoader } from '@earendil-works/pi-coding-agent';
 const loader = new DefaultResourceLoader({
   cwd: process.cwd(), agentDir: process.env.PI_CODING_AGENT_DIR,
@@ -26,11 +25,41 @@ const { extensions, errors } = loader.getExtensions();
 assert.deepEqual(errors, []);
 const board = extensions.find(extension => extension.commands.has('tl-board'))?.commands.get('tl-board');
 assert.ok(board, 'Expected the packed extension to register /tl-board');
-await mkdir('.tl/tasks', { recursive: true });
-await writeFile('.tl/config.yaml', 'version: 1\n');
+process.env.PATH = ''; // Everything below must work without the tl CLI.
 const notices = [];
-process.env.PATH = ''; // Exercise the installed read path without access to tl.
-await board.handler('', { cwd: process.cwd(), ui: { notify: (...args) => notices.push(args) } });
-assert.deepEqual(notices, [['No task ledger tasks found.', 'info']]);
-console.log('Packed extension read an empty ledger with /tl-board');
+const ui = { notify: (...args) => notices.push(args), confirm: async () => true, setStatus: () => {}, setWidget: () => {}, theme: { fg: (_color, text) => text } };
+const commands = extensions.find(extension => extension.commands.has('tl-init')).commands;
+await commands.get('tl-init').handler('', { cwd: process.cwd(), hasUI: true, ui });
+assert.deepEqual(notices.at(-1), [`Initialized task ledger in ${process.cwd()}.`, 'info']);
+await board.handler('', { cwd: process.cwd(), ui });
+assert.deepEqual(notices.at(-1), ['No task ledger tasks found.', 'info']);
+console.log('Packed extension initialized a ledger and read it with /tl-board');
+
+// Full agent workflow through the packed tools, still without tl on PATH:
+// create and link, discover, claim, note, hand off, close and history.
+const extension = extensions.find(entry => entry.tools.has('tl_create'));
+const tool = name => extension.tools.get(name).definition;
+const ctx = { cwd: process.cwd(), sessionManager: { getSessionId: () => 'smoke' } };
+const call = async (name, params) => {
+  const result = await tool(name).execute('smoke', params, undefined, undefined, ctx);
+  assert.ok(!result.isError, `${name}: ${result.content[0].text}`);
+  return result;
+};
+const created = await call('tl_create', { tasks: [
+  { title: 'Add SSO configuration', tags: ['auth'] },
+  { title: 'Switch login to SSO', depends_on: ['#1'] },
+] });
+const [config, login] = created.details.created;
+assert.deepEqual((await call('tl_find', {})).details.ids, [config]);
+await call('tl_claim', { id: config });
+await call('tl_update', { id: config, note: 'Configured the provider', status: 'pending_human', reason: 'Which tenant?' });
+await call('tl_update', { id: config, status: 'resolved', reason: 'Use the staging tenant' });
+await call('tl_claim', { id: config });
+await call('tl_update', { id: config, status: 'done' });
+assert.deepEqual((await call('tl_find', {})).details.ids, [login]);
+const history = (await call('tl_task', { id: config, history: true })).content[0].text;
+for (const event of ['created', 'claimed', 'note_added', 'pending_requested', 'pending_resolved', 'closed']) {
+  assert.match(history, new RegExp(`${event} by pi:smoke`));
+}
+console.log('Packed agent tools ran create, link, find, claim, note, hand-off, close and history without tl');
 JS
