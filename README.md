@@ -8,6 +8,8 @@ The board, summary, commands, shortcuts and agent tools read and write `.tl/` th
 
 *Example board in All view (earlier layout). See [Commands](#commands) for current controls.*
 
+Upgrading from 0.6 or earlier? Read [Upgrading to 0.7.0](docs/upgrade-0.7.md): `tl_bulk_create` was replaced and the CLI is no longer needed.
+
 ## Requirements
 
 - [Pi](https://pi.dev) installed and configured with a model/provider
