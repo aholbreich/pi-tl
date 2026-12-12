@@ -35,6 +35,8 @@ the agent. The extension runs no processes.
 - **Locking:** writes use the same native lock as the `tl` CLI when the bundled prebuilt lock binding loads. Otherwise the SDK
   falls back to its own lock, which excludes other fallback writers but **not** the CLI. pi-tl then warns once per session.
   On such systems, don't run `tl` writes while the agent or board changes tasks.
+- **Pi's Bun runtime:** the `pi` binary runs on Bun, which cannot run the native lock binding (it would crash Pi). pi-tl
+  therefore uses the fallback lock there unless you set `TL_SDK_LOCK` yourself, and shows the warning once per session.
 
 ## Using the CLI alongside
 

@@ -34,7 +34,7 @@ pi install -l npm:@aholbreich/pi-tl
 
 Start Pi in the repository root and run `/tl-init`. After confirmation it creates `.tl/` in the current directory. It never touches an existing ledger in this or a parent directory, and installs nothing. Restart Pi or run `/reload` if you installed the extension during an existing session. Accept Pi's project trust prompt for project-local packages only in repositories you trust.
 
-A ledger created with `tl init` works the same way, and the `tl` CLI can keep working on a ledger the extension uses. Avoid running the CLI while the agent changes tasks, though: on systems where the SDK falls back to its own lock, the two do not exclude each other. The extension warns once per session when that happens.
+A ledger created with `tl init` works the same way, and the `tl` CLI can keep working on a ledger the extension uses. Avoid running the CLI while the agent changes tasks, though: on systems where the SDK falls back to its own lock, the two do not exclude each other. The extension warns once per session when that happens. The `pi` binary runs on Bun, where the native lock binding cannot load, so there the fallback lock is always used unless `TL_SDK_LOCK` is set.
 
 Use `/tl-capture` to collect your first tasks, then `/tl-board` to browse them. An empty ledger has no task summary to display.
 
@@ -139,6 +139,7 @@ npm run test:bdd      # Cucumber features
 npm run test:all      # node:test followed by Cucumber
 npm run test:package  # pack, install and load the extension in Pi
 npm run test:interop  # with tl on PATH: interoperability with the Go CLI
+npm run test:pi-runtime # with pi on PATH: write to a ledger inside the real pi binary (Bun)
 ```
 
 Lint uses TypeScript's type information to flag ignored promises, promises used where a boolean or void callback is expected, and `await` on non-promises. `eslint-plugin-sonarjs` adds its recommended rules for likely bugs and hard-to-follow code, such as functions above a cognitive complexity of 15; split those into smaller functions. All findings are errors, so they block `npm run check`, CI and releases. Lint does not format files or run the extension.

@@ -279,3 +279,16 @@ test("LedgerService.watch reports a burst of ledger changes once and stops clean
 	await new Promise((resolve) => setTimeout(resolve, 300));
 	assert.equal(calls, 1);
 });
+
+test("under Bun the native lock addon is avoided unless the user chose a lock mode", () => {
+	const { avoidNativeLockUnderBun } = loadTlModule("ledger-service.ts");
+	const env = {};
+	assert.equal(avoidNativeLockUnderBun({ node: "26.3.0", bun: "1.4.4" }, env), true);
+	assert.equal(env.TL_SDK_LOCK, "fallback");
+	const chosen = { TL_SDK_LOCK: "native" };
+	assert.equal(avoidNativeLockUnderBun({ bun: "1.4.4" }, chosen), false);
+	assert.equal(chosen.TL_SDK_LOCK, "native");
+	const node = {};
+	assert.equal(avoidNativeLockUnderBun({ node: "26.13.1" }, node), false);
+	assert.deepEqual(node, {});
+});

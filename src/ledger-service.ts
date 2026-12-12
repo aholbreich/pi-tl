@@ -44,8 +44,27 @@ const CLAIM_REJECTIONS: Record<Extract<ClaimResult, { kind: "rejected" }>["reaso
  * changed elsewhere is picked up. Writes take an explicit actor, never retry,
  * and warn once per session when only the weaker fallback lock is available.
  */
+/**
+ * Pi ships as a Bun binary. Bun loads the SDK's prebuilt native lock addon
+ * but lacks the V8 symbols it calls, so the first lock attempt kills the
+ * whole process; that cannot be caught. Under Bun, default to the SDK's
+ * fallback lock unless the user chose a lock mode. The SDK then warns that
+ * the CLI is not excluded, and pi-tl shows that warning once per session.
+ * Returns whether it changed the environment.
+ * @testonly
+ */
+export function avoidNativeLockUnderBun(versions: NodeJS.ProcessVersions = process.versions, env: NodeJS.ProcessEnv = process.env): boolean {
+	if (!("bun" in versions) || env["TL_SDK_LOCK"]) return false;
+	env["TL_SDK_LOCK"] = "fallback";
+	return true;
+}
+
 export class LedgerService {
 	private readonly feedback = new LedgerWriteFeedback();
+
+	constructor() {
+		avoidNativeLockUnderBun();
+	}
 
 	/** Keep an absent ledger distinct from one that cannot safely be opened. */
 	async discover(cwd: string): Promise<LedgerDiscovery> {

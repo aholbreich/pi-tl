@@ -52,7 +52,8 @@
     "release:dry": "node scripts/determine-version.js",
     "release-notes": "node scripts/release-notes.js",
     "preversion": "node scripts/pre-version.js",
-    "test:interop": "node --test tests/interop/*.test.mjs"
+    "test:interop": "node --test tests/interop/*.test.mjs",
+    "test:pi-runtime": "bash scripts/smoke-pi-runtime.sh"
   },
   "files": [
     "src",
