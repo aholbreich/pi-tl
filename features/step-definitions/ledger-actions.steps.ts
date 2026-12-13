@@ -1,4 +1,4 @@
-import { After, Given, Then, When } from "@cucumber/cucumber";
+import { After, Given, Then, When, type DataTable } from "@cucumber/cucumber";
 import { openLedger } from "@aholbreich/tl-sdk";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ const theme = {
 
 type Handler = (event: unknown, ctx: ExtensionContext) => Promise<void>;
 type Notification = { message: string; level: string };
-type BoardSelection = { action: "cancel" | "remove" | "edit" | "edit-body" | "edit-metadata" | "implement"; id: string } | undefined;
+type BoardSelection = { action: "cancel" | "remove" | "edit" | "edit-body" | "edit-metadata" | "edit-raw" | "implement"; id: string } | undefined;
 type BoardFactory = (tui: { requestRender(): void }, theme: unknown, keys: unknown, done: (result: unknown) => void) => { render(width: number): string[]; handleInput(data: string): void };
 type WidgetFactory = (tui: { requestRender(): void }, theme: typeof theme) => { render(width: number): string[] };
 
@@ -36,7 +36,7 @@ interface ActionsWorld {
 		decision: { confirm: boolean; reason: string; choices: string[] };
 		details: string;
 		menus: Array<{ title: string; options: string[] }>;
-		editor: { prefilled: string[]; text: string | undefined; texts: string[] };
+		editor: { prefilled: string[]; text: string | undefined; texts: string[]; rewrites: Array<(prefill: string) => string> };
 	};
 }
 
@@ -59,7 +59,7 @@ async function setUp(world: ActionsWorld, ...tasks: FixtureTask[]) {
 		decision: { confirm: true, reason: "", choices: [] },
 		details: "",
 		menus: [],
-		editor: { prefilled: [], text: undefined, texts: [] },
+		editor: { prefilled: [], text: undefined, texts: [], rewrites: [] },
 	};
 	const pi = {
 		on: (event: string, handler: Handler) => { if (event === "session_start") state.sessionStart = handler; },
@@ -87,6 +87,8 @@ async function setUp(world: ActionsWorld, ...tasks: FixtureTask[]) {
 			input: async () => state.decision.reason,
 			editor: async (_title: string, prefill: string) => {
 				state.editor.prefilled.push(prefill);
+				const rewrite = state.editor.rewrites.shift();
+				if (rewrite) return rewrite(prefill);
 				return state.editor.texts.length ? state.editor.texts.shift() : state.editor.text;
 			},
 			// Each select answers with the next scripted choice; menus list the edits on offer.
@@ -213,6 +215,12 @@ When("the developer sets the {word} of {string} to {string} in the metadata form
 	state.decision = { confirm: true, reason: "", choices: [field[0]!.toUpperCase() + field.slice(1)] };
 	state.editor.texts = [text];
 	await pressInDetails(this, "m");
+});
+
+When("the developer edits {string} as a raw document with these replacements:", async function (this: ActionsWorld, _id: string, table: DataTable) {
+	const replacements = table.hashes() as Array<{ from: string; to: string }>;
+	actions(this).editor.rewrites = [(prefill) => replacements.reduce((text, { from, to }) => text.replace(from, to), prefill)];
+	await pressInDetails(this, "E");
 });
 
 When("the developer opens the edit menu of {string} on the board", async function (this: ActionsWorld, id: string) {
@@ -390,6 +398,16 @@ Then("the editor was opened with the body {string}", function (this: ActionsWorl
 
 Then("the task {string} has the description {string}", async function (this: ActionsWorld, id: string, description: string) {
 	assert.equal((await readTask(this, id)).description, description);
+});
+
+Then("the task {string} has the title {string}", async function (this: ActionsWorld, id: string, title: string) {
+	assert.equal((await readTask(this, id)).title, title);
+});
+
+Then("the editor was reopened with {string}", function (this: ActionsWorld, text: string) {
+	const { prefilled } = actions(this).editor;
+	assert.equal(prefilled.length, 2, "expected the editor to open twice");
+	assert.ok(prefilled[1]!.includes(text), prefilled[1]);
 });
 
 Then("the task {string} has the tags {string}", async function (this: ActionsWorld, id: string, tags: string) {

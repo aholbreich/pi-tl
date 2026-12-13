@@ -58,6 +58,33 @@ Feature: Managing tasks from the board
     Then the task "task-login" has the tags "auth, security"
     And the developer is told "Updated the metadata of task-login."
 
+  Scenario: The developer edits a task as one raw document
+    Given the ready task "task-login" tagged "auth, backend" exists
+    When the developer edits "task-login" as a raw document with these replacements:
+      | from                    | to                      |
+      | title: task-login title | title: Better login     |
+      | priority: medium        | priority: high          |
+      | tags: [auth, backend]   | tags: [auth, security]  |
+      | task-login full details | Sign in with Keycloak   |
+    Then the task "task-login" has the title "Better login"
+    And the task "task-login" has priority "high"
+    And the task "task-login" has the tags "auth, security"
+    And the task "task-login" has the description "Sign in with Keycloak"
+    And the developer is told "Updated task-login."
+
+  Scenario: An invalid raw edit changes nothing and the editor reopens with the developer's text
+    Given the ready task "task-login" tagged "auth, backend" exists
+    When the developer edits "task-login" as a raw document with these replacements:
+      | from                    | to                      |
+      | title: task-login title | title: Better login     |
+      | priority: medium        | priority: urgent        |
+      | tags: [auth, backend]   | tags: [auth, security]  |
+    Then the developer is told an error starting with "Not saved:"
+    And the editor was reopened with "priority: urgent"
+    And the task "task-login" has the title "task-login title"
+    And the task "task-login" has priority "medium"
+    And the task "task-login" has the tags "auth, backend"
+
   Scenario: A dependency that would form a cycle is rejected
     Given the ready tasks "task-api" and "task-ui" exist, and "task-ui" depends on "task-api"
     When the developer sets the dependencies of "task-api" to "task-ui" in the metadata form

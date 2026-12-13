@@ -8,6 +8,7 @@ import { agentActor } from "../../domain/claims.js";
 import { confirmAndRunLifecycleAction } from "./lifecycle.js";
 import { editTask } from "./task-edit-forms.js";
 import { editTaskMetadata } from "./task-metadata-form.js";
+import { editTaskRaw } from "./task-raw-edit-form.js";
 import type { SlashCommand } from "./types.js";
 import { notifier, requestWorkflow } from "./workflow.js";
 
@@ -61,15 +62,17 @@ async function openBoardAndHandleSelection(
 }
 
 function isEditAction(action: BoardSelection["action"]): action is EditAction {
-	return action === "edit" || action === "edit-body" || action === "edit-metadata" || action === "answer";
+	return action === "edit" || action === "edit-body" || action === "edit-metadata" || action === "edit-raw" || action === "answer";
 }
 
 async function runEdit(ledger: EditLedger, ctx: ExtensionContext, action: EditAction, id: string): Promise<boolean> {
-	return action === "edit-metadata" ? editTaskMetadata(ledger, ctx, id) : editTask(ledger, ctx, id, editKind(action));
+	if (action === "edit-metadata") return editTaskMetadata(ledger, ctx, id);
+	if (action === "edit-raw") return editTaskRaw(ledger, ctx, id);
+	return editTask(ledger, ctx, id, editKind(action));
 }
 
 /** "answer" and "edit-body" go straight to their form; "edit" shows the menu of all edits. */
-function editKind(action: Exclude<EditAction, "edit-metadata">): "resolve" | "edit-body" | undefined {
+function editKind(action: Exclude<EditAction, "edit-metadata" | "edit-raw">): "resolve" | "edit-body" | undefined {
 	if (action === "answer") return "resolve";
 	return action === "edit-body" ? action : undefined;
 }

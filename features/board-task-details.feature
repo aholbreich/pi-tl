@@ -95,6 +95,7 @@ Feature: Task details on the board
     And the details do not show "c cancel"
     And the details do not show "e edit body"
     And the details do not show "m meta"
+    And the details do not show "E raw"
 
   Scenario: The key hints of an open task offer editing and cancelling
     Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"
@@ -102,6 +103,7 @@ Feature: Task details on the board
     When the developer opens the details of task "task-keys"
     Then the details show "e edit body"
     And the details show "m meta"
+    And the details show "E raw"
     And the details show "c cancel"
     And the details do not show "x remove"
 

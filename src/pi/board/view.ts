@@ -12,7 +12,7 @@ export const PANEL_CHROME_WIDTH = 4;
 const SEPARATOR = " · ";
 const PANEL_BACKGROUND = "customMessageBg";
 /** Details hints per row; the columns of one row line up with those of the others. */
-const DETAILS_HINT_COLUMNS = 5;
+const DETAILS_HINT_COLUMNS = 6;
 /** Statuses in which a task cannot be picked up for implementation right now. */
 const NOT_IMPLEMENTABLE_STATUSES: ReadonlySet<unknown> = new Set(["done", "cancelled", "pending_human", "blocked"]);
 
@@ -174,6 +174,7 @@ function detailsKeyHints(state: BoardState): KeyHint[] {
 		!isFinal && { k: "e", d: "edit body" },
 		!isFinal && { k: "o", d: "actions" },
 		!isFinal && { k: "m", d: "meta" },
+		!isFinal && { k: "E", d: "raw" },
 		!isFinal && { k: "c", d: "cancel" },
 		status === "cancelled" && { k: "x", d: "remove" },
 		!NOT_IMPLEMENTABLE_STATUSES.has(status) && { k: "i", d: "impl" },

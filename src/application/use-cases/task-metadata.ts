@@ -56,8 +56,11 @@ function dependencyPath(from: string, to: string, tasks: ReadonlyMap<string, Tas
 	return undefined;
 }
 
-/** The ledger writes that turn `before` into `after` for task `id`; undefined when nothing differs. */
-export function metadataChange(id: string, before: TaskMetadata, after: TaskMetadata): EditChange | undefined {
+/**
+ * The ledger writes that turn `before` into `after` for task `id`, with a new `description` in the
+ * same refine when given; undefined when nothing differs.
+ */
+export function metadataChange(id: string, before: TaskMetadata, after: TaskMetadata, description?: string): EditChange | undefined {
 	const tags = diff(before.tags, after.tags);
 	const references = diff(before.references, after.references);
 	const dependencies = diff(before.dependencies, after.dependencies);
@@ -65,6 +68,7 @@ export function metadataChange(id: string, before: TaskMetadata, after: TaskMeta
 		title: after.title !== before.title ? after.title : undefined,
 		priority: after.priority !== before.priority ? after.priority : undefined,
 		type: after.type !== before.type ? after.type : undefined,
+		description,
 		addTags: nonEmpty(tags.added),
 		removeTags: nonEmpty(tags.removed),
 		addReferences: nonEmpty(references.added),
