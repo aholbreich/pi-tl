@@ -6,7 +6,7 @@ function detailList(label: string, values: readonly string[] = []): string {
 }
 
 /** A reference as shown to people: feature files are marked as specs. */
-export function referenceLabel(ref: string): string {
+function referenceLabel(ref: string): string {
 	return ref.endsWith(".feature") && !/^[a-z][a-z0-9+.\-]*:\/\//i.test(ref) ? `${ref} (spec)` : ref;
 }
 

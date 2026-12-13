@@ -21,6 +21,13 @@ Feature: Task details on the board
     Then the details show "✓ task-fetch"
     And the details show "● task-parse"
 
+  Scenario: A pending question stands out above the description
+    Given a task ledger has the task "task-login" waiting for the answer to "Which SSO provider?"
+    And the developer has run "/tl-board"
+    When the developer opens the details of task "task-login"
+    Then the details show the question "Which SSO provider?" above the description
+    And the details offer to answer the question
+
   Scenario: Long details show their first 18 lines
     Given a task ledger has the ready task "task-release" with a 40-step checklist
     And the developer has run "/tl-board"

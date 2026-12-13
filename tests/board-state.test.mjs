@@ -36,3 +36,17 @@ test("a failure to load details is shown in place of the details", async () => {
 	assert.deepEqual(detailTexts(state), ["tl timed out"]);
 	assert.equal(state.isLoadingDetails, false);
 });
+
+test("the details answer key only works for a task waiting for an answer", () => {
+	const chosen = [];
+	const board = (status) => new BoardState([{ label: "Ready", tasks: [{ id: "task-a01", title: "a", status }] }], 76, {
+		requestRender() {}, loadDetails: async () => "details", done: (selection) => chosen.push(selection),
+	});
+	for (const status of ["open", "pending_human"]) {
+		const state = board(status);
+		state.handleInput("d");
+		assert.equal(state.canAnswer, status === "pending_human");
+		state.handleInput("a");
+	}
+	assert.deepEqual(chosen, [{ action: "answer", id: "task-a01" }]);
+});

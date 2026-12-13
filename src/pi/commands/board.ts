@@ -31,8 +31,8 @@ async function openBoardAndHandleSelection(
 		if (!selection) return;
 		const { action, id } = selection;
 
-		if (action === "edit") {
-			if (await editTask(ledger, ctx, id)) await onLedgerChanged?.(ctx);
+		if (action === "edit" || action === "answer") {
+			if (await editTask(ledger, ctx, id, editKind(action))) await onLedgerChanged?.(ctx);
 			continue;
 		}
 		if (action === "cancel" || action === "remove") {
@@ -53,4 +53,9 @@ async function openBoardAndHandleSelection(
 		requestWorkflow(pi, ctx, action, id);
 		return;
 	}
+}
+
+/** "answer" goes straight to the resolve form; "edit" shows the menu of all edits. */
+function editKind(action: "edit" | "answer"): "resolve" | undefined {
+	return action === "answer" ? "resolve" : undefined;
 }

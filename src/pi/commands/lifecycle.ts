@@ -29,7 +29,7 @@ const LIFECYCLE_ACTIONS = {
 export async function confirmAndRunLifecycleAction(
 	ledger: Pick<LedgerPort, "readTask" | "cancel" | "remove">,
 	ctx: ExtensionContext,
-	action: Exclude<LifecycleAction, "edit">,
+	action: Exclude<LifecycleAction, "edit" | "answer">,
 	id: string,
 	onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>,
 ): Promise<void> {

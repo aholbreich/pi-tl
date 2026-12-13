@@ -76,6 +76,11 @@ export class BoardState {
 		return this.detailsLoading;
 	}
 
+	/** The open task waits for the developer's answer. */
+	get canAnswer(): boolean {
+		return this.isShowingDetails && this.selected?.task.status === "pending_human";
+	}
+
 	get selected(): BoardEntry | undefined {
 		return this.entries()[this.selectedIndex];
 	}
@@ -114,6 +119,7 @@ export class BoardState {
 		else if (data === "c") this.finish("cancel");
 		else if (data === "x") this.finish("remove");
 		else if (data === "e") this.finish("edit");
+		else if (data === "a" && this.canAnswer) this.finish("answer");
 		else if (isArrowUp(data) || data === "k") this.scrollDetails(-1);
 		else if (isArrowDown(data) || data === "j") this.scrollDetails(1);
 		else return false;

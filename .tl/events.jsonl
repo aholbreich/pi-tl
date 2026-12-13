@@ -796,3 +796,7 @@
 {"time":"2026-12-13T22:58:22Z","actor":"human","event":"note_added","task_id":"task-yzp"}
 {"event":"refined","time":"2026-12-13T22:58:42Z","actor":"human","task_id":"task-yzp"}
 {"time":"2026-12-13T23:01:01Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"note_added","task_id":"task-bed"}
+{"time":"2026-12-13T23:03:39Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"claimed","task_id":"task-yzp"}
+{"event":"refined","time":"2026-12-13T23:04:30Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","task_id":"task-yzp"}
+{"time":"2026-12-13T23:09:28Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"note_added","task_id":"task-yzp"}
+{"event":"closed","time":"2026-12-13T23:09:28Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","task_id":"task-yzp"}

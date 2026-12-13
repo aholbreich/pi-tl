@@ -177,6 +177,10 @@ Given("a task ledger in a parent directory has a ready task {string}", async fun
   await registerInto(this, [{ id: taskId, title: "Parent task", status: "open", priority: "medium" }], { child: true });
 });
 
+Given("a task ledger has the task {string} waiting for the answer to {string}", async function (this: BoardWorld, taskId: string, question: string) {
+  await registerInto(this, [{ id: taskId, title: "Sign in with SSO", status: "pending_human", question, description: DESCRIPTION }]);
+});
+
 Given("a task ledger has the ready task {string} with a {int}-step checklist", async function (this: BoardWorld, taskId: string, steps: number) {
   const description = Array.from({ length: steps }, (_, i) => `Step ${i + 1} of the release checklist`).join("\n");
   await registerInto(this, [{ id: taskId, title: "Publish the release", description }]);
@@ -298,8 +302,20 @@ Then("the details show at most {int} lines before the description", function (th
   const detailsStart = lines.findIndex((line) => /^│ ─+ │$/.test(line)) + 1;
   const descriptionAt = lines.findIndex((line) => line.includes(DESCRIPTION));
   assert.ok(descriptionAt > 0, "expected the description to be visible");
-  const before = lines.slice(detailsStart, descriptionAt).filter((line) => /^│ +[^\s│]/.test(line) && !line.includes("## Description"));
+  // Rules only separate parts of the details; they carry no task facts.
+  const before = lines.slice(detailsStart, descriptionAt).filter((line) => /^│ +[^\s│┄]/.test(line) && !line.includes("## Description"));
   assert.ok(before.length <= limit, `expected at most ${limit} lines before the description, got:\n${before.join("\n")}`);
+});
+
+Then("the details show the question {string} above the description", function (this: BoardWorld, question: string) {
+  const lines = board(this).render(BOARD_WIDTH);
+  const questionAt = lines.findIndex((line) => line.includes(question));
+  assert.ok(questionAt > 0, `expected the details to show "${question}"`);
+  assert.ok(questionAt < lines.findIndex((line) => line.includes(DESCRIPTION)), "expected the question before the description");
+});
+
+Then("the details offer to answer the question", function (this: BoardWorld) {
+  assert.match(rendered(this), /│ a answer /);
 });
 
 After({ tags: "@tl-board" }, function (this: BoardWorld) {

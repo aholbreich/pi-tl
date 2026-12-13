@@ -160,6 +160,25 @@ When("the developer answers {string} for {string} on the board", async function 
 	await editOnBoard(this, id, { choices: ["Answer"], reason: answer });
 });
 
+When("the developer answers {string} for {string} from its details on the board", async function (this: ActionsWorld, answer: string, id: string) {
+	const state = actions(this);
+	state.decision = { confirm: true, reason: answer, choices: [] };
+	let opened = 0;
+	(state.ctx.ui as unknown as { custom: (factory: BoardFactory) => Promise<unknown> }).custom = async (factory) => {
+		if (opened++) return undefined;
+		let selection: unknown;
+		const board = factory({ requestRender() {} }, theme, {}, (result) => { selection = result; });
+		board.handleInput("\r");
+		for (let attempt = 0; attempt < 50 && board.render(100).join("\n").includes("Loading task details"); attempt++) {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		board.handleInput("a");
+		return selection;
+	};
+	await state.commands.get("tl-board")!.handler("", state.ctx);
+	assert.ok(id);
+});
+
 When("the developer opens the edit menu of {string} on the board", async function (this: ActionsWorld, id: string) {
 	await editOnBoard(this, id, {});
 });
@@ -276,6 +295,10 @@ Then("the ledger history records {string} removed by {string} with the reason {s
 	const removal = events.find((event) => event.event === "removed");
 	assert.equal(removal?.actor, actor);
 	assert.ok(removal?.value?.includes(reason));
+});
+
+Then("the developer was not shown the edit menu", function (this: ActionsWorld) {
+	assert.deepEqual(actions(this).menus, []);
 });
 
 Then("the task {string} is open again", async function (this: ActionsWorld, id: string) {

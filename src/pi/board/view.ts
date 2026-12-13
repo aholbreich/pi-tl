@@ -9,6 +9,7 @@ import { lineLength, type DetailLine } from "./details.js";
 export const PANEL_CHROME_WIDTH = 4;
 
 const SEPARATOR = " · ";
+const PANEL_BACKGROUND = "customMessageBg";
 
 type KeyHint = { k: string; d: string };
 type Segment = { text: string; color: TaskVisualColor };
@@ -79,7 +80,7 @@ class Panel {
 	}
 
 	private background(text: string): string {
-		return this.theme.bg("customMessageBg", text);
+		return this.theme.bg(PANEL_BACKGROUND, text);
 	}
 }
 
@@ -125,17 +126,29 @@ function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 }
 
 function detailLine(theme: Theme, line: DetailLine, loading: boolean): RenderedLine {
-	return {
-		text: line.map((segment) => theme.fg(loading ? "warning" : segment.color, segment.text)).join(""),
-		visibleLength: lineLength(line),
-	};
+	const text = line.map((segment) => {
+		const coloured = theme.fg(loading ? "warning" : segment.color, segment.bold ? theme.bold(segment.text) : segment.text);
+		// theme.bg ends with a background reset, so the panel's own background is switched back on afterwards.
+		return segment.bg && !loading ? theme.bg(segment.bg, coloured) + panelBackgroundAnsi(theme) : coloured;
+	}).join("");
+	return { text, visibleLength: lineLength(line) };
+}
+
+function panelBackgroundAnsi(theme: Theme): string {
+	return typeof theme.getBgAnsi === "function" ? theme.getBgAnsi(PANEL_BACKGROUND) : "";
 }
 
 function keyHints(state: BoardState): KeyHint[][] {
 	if (state.isShowingDetails) {
+		const first: KeyHint[] = state.canAnswer
+			? [{ k: "a", d: "answer" }, { k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }]
+			: [{ k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }, { k: "i", d: "impl" }];
+		const second: KeyHint[] = state.canAnswer
+			? [{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }]
+			: [{ k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }];
 		return [
-			[{ k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }, { k: "i", d: "impl" }],
-			[{ k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }],
+			first,
+			second,
 		];
 	}
 	const toggleHint = state.isShowingAll ? "focused" : "show all";

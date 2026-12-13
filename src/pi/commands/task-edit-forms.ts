@@ -13,11 +13,15 @@ type TaskEdit = {
 	ask: (ctx: ExtensionContext, task: Task) => Promise<EditChange | undefined>;
 };
 
-/** Let the developer pick and apply one edit to a task. Returns whether the ledger changed. */
+/**
+ * Let the developer pick and apply one edit to a task. With `only`, that edit is
+ * applied directly without the menu. Returns whether the ledger changed.
+ */
 export async function editTask(
 	ledger: Pick<LedgerPort, "readTask" | "changeAs">,
 	ctx: ExtensionContext,
 	id: string,
+	only?: EditOperation["kind"],
 ): Promise<boolean> {
 	let task: Task;
 	try {
@@ -30,7 +34,7 @@ export async function editTask(
 	const sessionId = ctx.sessionManager.getSessionId();
 	const now = Date.now();
 	const guard = guardedActor(task, sessionId, now);
-	const edits = availableEdits(task, sessionId, now);
+	const edits = availableEdits(task, sessionId, now).filter((edit) => !only || edit.kind === only);
 	if (edits.length === 0) {
 		ctx.ui.notify(`${id} is ${task.status}; there is nothing to edit.`, "info");
 		return false;
@@ -40,7 +44,7 @@ export async function editTask(
 		? `Edit ${id} (${task.status}). ${heldMessage(task, guard.holder)}`
 		: `Edit ${id} (${task.status})`;
 	const forms = edits.map((edit) => formFor(task, edit));
-	const label = await ctx.ui.select(title, forms.map((edit) => edit.label));
+	const label = only ? forms[0]?.label : await ctx.ui.select(title, forms.map((edit) => edit.label));
 	const form = forms.find((entry) => entry.label === label);
 	if (!form) return false;
 

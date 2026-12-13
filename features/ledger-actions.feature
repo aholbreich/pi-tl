@@ -34,6 +34,12 @@ Feature: Managing tasks from the board
     Then the task "task-login" is open again
     And the task "task-login" has the note "Use Keycloak" by "human"
 
+  Scenario: The developer answers a pending question straight from its details
+    Given the task "task-login" is waiting for the answer to "Which SSO provider?"
+    When the developer answers "Use Keycloak" for "task-login" from its details on the board
+    Then the task "task-login" is open again
+    And the developer was not shown the edit menu
+
   Scenario: The developer closes a task from the board after confirming
     Given the ready task "task-login" exists
     When the developer closes "task-login" on the board
