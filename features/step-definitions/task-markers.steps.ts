@@ -15,7 +15,7 @@ Given("a high priority ready task named {string}", function (this: MarkerWorld, 
   this.task = { id: "task-login", title, priority: "high", status: "open" };
 });
 
-When("the developer views the task on the board and overlay", function (this: MarkerWorld) {
+When("the developer views the task on the board and in the task summary", function (this: MarkerWorld) {
   const ready = [this.task];
   const theme = {
     fg: (color: string, text: string) => color === "error" ? `<error>${text}</error>` : text,

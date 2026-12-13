@@ -6,7 +6,7 @@ Feature: Task changes from Pi
 
   Scenario: Implementing the top ready task claims it for this agent session
     Given the ready task "task-login" exists
-    And the tl CLI is unavailable
+    And the tl CLI is not installed
     When the developer asks the agent to implement the top ready task
     Then the task "task-login" is in progress and claimed by "pi:session-7f3a"
     And the agent is asked to implement "task-login" that Pi already claimed
@@ -14,14 +14,14 @@ Feature: Task changes from Pi
 
   Scenario: A rejected claim does not start implementation
     Given the ready task "task-login" exists
-    And another actor claims "task-login" after the summary was shown
+    And another actor claims "task-login" after the task summary was shown
     When the developer asks the agent to implement the top ready task
     Then the developer is told that "task-login" is actively claimed by another actor
     And the agent receives no request
 
   Scenario: Cancelling a task records the developer's reason
     Given the ready task "task-login" exists
-    And the tl CLI is unavailable
+    And the tl CLI is not installed
     When the developer cancels "task-login" with the reason "Superseded by SSO"
     Then the task "task-login" is cancelled by "human" with the note "Superseded by SSO"
 
@@ -34,7 +34,7 @@ Feature: Task changes from Pi
 
   Scenario: Removing a cancelled task requires confirmation and a reason
     Given the cancelled task "task-legacy" exists
-    And the tl CLI is unavailable
+    And the tl CLI is not installed
     When the developer removes "task-legacy" with the reason "Created by mistake"
     Then the developer confirmed removing "task-legacy"
     And the task "task-legacy" no longer exists

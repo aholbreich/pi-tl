@@ -145,11 +145,7 @@ Given("{string} has a recorded {string} event", function (this: ActionsWorld, id
 	appendFileSync(join(actions(this).cwd, ".tl", "events.jsonl"), JSON.stringify(record) + "\n");
 });
 
-Given("the tl CLI is unavailable", function (this: ActionsWorld) {
-	assert.deepEqual(actions(this).cliCalls, [], "the unavailable CLI is installed before any action");
-});
-
-Given("another actor claims {string} after the summary was shown", async function (this: ActionsWorld, id: string) {
+Given("another actor claims {string} after the task summary was shown", async function (this: ActionsWorld, id: string) {
 	await showSummary(this);
 	await (await openLedger(actions(this).cwd)).claim(id, { actor: OTHER_ACTOR });
 });

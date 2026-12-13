@@ -94,7 +94,7 @@ function observe(world: WrapWorld, index: number): void {
   world.wrap.rows = rowsFor(snapshot(world), tasks[index].id);
 }
 
-Given("the task ledger board overlay is open", async function (this: WrapWorld) {
+Given("the board is open", async function (this: WrapWorld) {
   let component: TaskLedgerBoardComponent | undefined;
   const fixture = await createLedgerFixture(tasks);
   const ctx = {

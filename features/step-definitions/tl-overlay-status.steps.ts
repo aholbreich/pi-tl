@@ -1,12 +1,11 @@
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { existsSync } from "node:fs";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "../../tests/ledger-fixture.mjs";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { TaskLedgerOverlay } from "../../src/pi/overlay/controller.js";
+import type { MissingCliWorld } from "./tl-cli.steps.js";
 
 const theme = {
 	fg: (color: string, text: string) => `[${color}]${text}[/${color}]`,
@@ -14,12 +13,11 @@ const theme = {
 
 type Fixture = Awaited<ReturnType<typeof createLedgerFixture>> | ReturnType<typeof createDirectoryFixture>;
 
-interface OverlayStatusWorld {
+interface OverlayStatusWorld extends MissingCliWorld {
 	overlayStatus: {
 		fixture: Fixture;
 		statuses: Array<{ key: string; value: string }>;
 		widgets: unknown[];
-		brokenCli?: { directory: string; invocationMarker: string };
 		overlay?: TaskLedgerOverlay;
 	};
 }
@@ -53,14 +51,6 @@ Given("a task ledger contains one ready task", async function (this: OverlayStat
 	setFixture(this, await createLedgerFixture([{ id: "task-ready", title: "Ready task" }]));
 });
 
-Given("the tl CLI is unavailable to the overlay", function (this: OverlayStatusWorld) {
-	const directory = mkdtempSync(join(tmpdir(), "pi-tl-broken-cli-"));
-	const invocationMarker = join(directory, "invoked");
-	writeFileSync(join(directory, "tl"), `#!/bin/sh\ntouch "${invocationMarker}"\nexit 1\n`);
-	chmodSync(join(directory, "tl"), 0o755);
-	state(this).brokenCli = { directory, invocationMarker };
-});
-
 Given("an invalid task ledger exists in the working directory", function (this: OverlayStatusWorld) {
 	const fixture = createDirectoryFixture();
 	makeInvalidLedger(fixture.cwd);
@@ -77,29 +67,23 @@ async function refresh(world: OverlayStatusWorld, cwd: string) {
 	const current = state(world);
 	const overlay = new TaskLedgerOverlay(createLedgerPort());
 	current.overlay = overlay;
-	const path = process.env.PATH;
-	if (current.brokenCli) process.env.PATH = [current.brokenCli.directory, path].join(delimiter);
-	try {
-		await overlay.refresh({
-			cwd,
-			signal: undefined,
-			hasUI: true,
-			ui: {
-				theme,
-				setStatus: (key: string, value: string) => current.statuses.push({ key, value }),
-				setWidget: (_key: string, value: unknown) => current.widgets.push(value),
-			} as ExtensionUIContext,
-		} as Parameters<TaskLedgerOverlay["refresh"]>[0]);
-	} finally {
-		process.env.PATH = path;
-	}
+	await overlay.refresh({
+		cwd,
+		signal: undefined,
+		hasUI: true,
+		ui: {
+			theme,
+			setStatus: (key: string, value: string) => current.statuses.push({ key, value }),
+			setWidget: (_key: string, value: unknown) => current.widgets.push(value),
+		} as ExtensionUIContext,
+	} as Parameters<TaskLedgerOverlay["refresh"]>[0]);
 }
 
-When("the task ledger overlay refreshes", async function (this: OverlayStatusWorld) {
+When("the task summary refreshes", async function (this: OverlayStatusWorld) {
 	await refresh(this, state(this).fixture.cwd);
 });
 
-When("the task ledger overlay refreshes from its child directory", async function (this: OverlayStatusWorld) {
+When("the task summary refreshes from its child directory", async function (this: OverlayStatusWorld) {
 	await refresh(this, state(this).fixture.cwd);
 });
 
@@ -111,17 +95,17 @@ Then("the footer status shows one ready task", function (this: OverlayStatusWorl
 	assert.equal(state(this).statuses.at(-1)?.value, "[success]tl:[/success] [accent]○1[/accent]");
 });
 
-Then("the task ledger overlay widget is hidden", function (this: OverlayStatusWorld) {
+Then("the task summary is hidden", function (this: OverlayStatusWorld) {
 	assert.equal(state(this).widgets.at(-1), undefined);
 });
 
-Then("the task ledger overlay widget is visible", function (this: OverlayStatusWorld) {
+Then("the task summary is visible", function (this: OverlayStatusWorld) {
 	assert.equal(typeof state(this).widgets.find((widget) => typeof widget === "function"), "function");
 });
 
-Then("the overlay does not invoke the tl CLI", function (this: OverlayStatusWorld) {
-	assert.ok(state(this).brokenCli, "expected the unavailable CLI to be installed on PATH");
-	assert.equal(existsSync(state(this).brokenCli!.invocationMarker), false);
+Then("the task summary does not invoke the tl CLI", function (this: OverlayStatusWorld) {
+	assert.ok(this.missingCli, "expected the tl CLI to be shadowed on PATH");
+	assert.equal(existsSync(this.missingCli.invocationMarker), false);
 });
 
 function errorWidgetText(world: OverlayStatusWorld): string {
@@ -132,16 +116,15 @@ function errorWidgetText(world: OverlayStatusWorld): string {
 	return factory({ requestRender() {} }, theme).render(100).join("\n");
 }
 
-Then("the error widget identifies an invalid task ledger", function (this: OverlayStatusWorld) {
+Then("the task summary identifies an invalid task ledger", function (this: OverlayStatusWorld) {
 	assert.match(errorWidgetText(this), /invalid ledger/i);
 });
 
-Then("the error widget identifies an unsupported task ledger", function (this: OverlayStatusWorld) {
+Then("the task summary identifies an unsupported task ledger", function (this: OverlayStatusWorld) {
 	assert.match(errorWidgetText(this), /unsupported ledger/i);
 });
 
 After({ tags: "@overlay-status" }, function (this: OverlayStatusWorld) {
 	this.overlayStatus?.overlay?.dispose();
-	if (this.overlayStatus?.brokenCli) rmSync(this.overlayStatus.brokenCli.directory, { recursive: true, force: true });
 	this.overlayStatus?.fixture.cleanup();
 });

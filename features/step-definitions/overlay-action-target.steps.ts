@@ -15,7 +15,7 @@ const theme = {
 const plain = (text: string) => text.replace(/<\/?[a-z]+>/g, "");
 const legendText = "Alt: i implement · r refine · p plan";
 
-Given("the action overlay contains these tasks:", function (this: ActionWorld, table: DataTable) {
+Given("the task summary contains these tasks:", function (this: ActionWorld, table: DataTable) {
   const snapshot: Snapshot = { ready: [], inProgress: [], blocked: [], pendingHuman: [], stale: [] };
   for (const row of table.hashes()) {
     assert.ok(["Ready", "Pending"].includes(row.section));
@@ -25,7 +25,7 @@ Given("the action overlay contains these tasks:", function (this: ActionWorld, t
   this.actionOverlay = { snapshot, lines: [] };
 });
 
-When("the action overlay is rendered", function (this: ActionWorld) {
+When("the task summary is rendered", function (this: ActionWorld) {
   this.actionOverlay.lines = renderOverlayLines(this.actionOverlay.snapshot, theme, 100);
 });
 
@@ -57,6 +57,6 @@ Then("the final task branch belongs to {string}", function (this: ActionWorld, i
   assert.ok(finalBranches[0].includes(id));
 });
 
-Then("the action overlay shows no action legend", function (this: ActionWorld) {
+Then("the task summary shows no action legend", function (this: ActionWorld) {
   assert.ok(this.actionOverlay.lines.every((line) => !plain(line).includes("Alt:")));
 });

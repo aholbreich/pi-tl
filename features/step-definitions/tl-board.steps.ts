@@ -181,11 +181,11 @@ async function waitForTaskDetails(world: BoardWorld) {
 // Given
 // -----------------------------------------------------------------------
 
-Given("a task ledger repository is active", async function (this: BoardWorld) {
+Given("a task ledger is active", async function (this: BoardWorld) {
   await registerInto(this, [{ id: "task-shortcut", title: "A shortcut task", status: "open", priority: "medium" }]);
 });
 
-Given("a task ledger repository has the following tasks:", async function (this: BoardWorld, dataTable: { raw(): string[][] }) {
+Given("a task ledger has the following tasks:", async function (this: BoardWorld, dataTable: { raw(): string[][] }) {
   const tasks = dataTable.raw().slice(1).map(([id, title, status, priority, dependencies]) => ({
     id,
     title,
@@ -197,7 +197,7 @@ Given("a task ledger repository has the following tasks:", async function (this:
   await registerInto(this, tasks);
 });
 
-Given("a parent task ledger repository has a ready task {string}", async function (this: BoardWorld, taskId: string) {
+Given("a task ledger in a parent directory has a ready task {string}", async function (this: BoardWorld, taskId: string) {
   await registerInto(this, [{ id: taskId, title: "Parent task", status: "open", priority: "medium" }], { child: true });
 });
 
@@ -223,20 +223,20 @@ Given("the task ledger board is showing task details", async function (this: Boa
 // When
 // -----------------------------------------------------------------------
 
-When("the task ledger board overlay is opened", async function (this: BoardWorld) {
+When("the board is opened", async function (this: BoardWorld) {
   await openBoard(this);
 });
 
-When("the task ledger board overlay is opened from its child directory", async function (this: BoardWorld) {
+When("the board is opened from its child directory", async function (this: BoardWorld) {
   await openBoard(this);
 });
 
-When("the user presses the {string} key", function (this: BoardWorld, key: string) {
+When("the developer presses the {string} key", function (this: BoardWorld, key: string) {
   assert.ok(this.component);
   this.component.handleInput(key);
 });
 
-When("the user presses the {string} shortcut", async function (this: BoardWorld, shortcut: string) {
+When("the developer presses the {string} shortcut", async function (this: BoardWorld, shortcut: string) {
   const handler = this.shortcuts.get("alt+l") as { handler(ctx: unknown): Promise<void> };
   assert.ok(handler, `shortcut handler for "${shortcut}" not found`);
   await handler.handler(this.ctx);
@@ -268,7 +268,7 @@ Then("the board lists tasks in this order:", function (this: BoardWorld, dataTab
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
 });
 
-When("the user opens the details of task {string}", async function (this: BoardWorld, taskId: string) {
+When("the developer opens the details of task {string}", async function (this: BoardWorld, taskId: string) {
   assert.ok(this.component);
   for (let i = 0; i < 50; i++) {
     const selected = this.component.render(100).find((line) => line.includes("▸"));
@@ -305,7 +305,7 @@ function lastDetailLine(world: BoardWorld): number {
   return Math.max(0, ...numbers);
 }
 
-When("the user scrolls the details down", function (this: BoardWorld) {
+When("the developer scrolls the details down", function (this: BoardWorld) {
   assert.ok(this.component);
   this.lastVisibleBeforeScroll = lastDetailLine(this);
   this.component.handleInput("j");
@@ -341,14 +341,14 @@ Then("the board shows no scroll indicator", function (this: BoardWorld) {
   assert.doesNotMatch(this.component.render(100).join("\n"), /Showing \d+-\d+ of \d+ lines/);
 });
 
-Then("the board summary shows a {string} count of {int}", function (this: BoardWorld, label: string, count: number) {
+Then("the board shows a {string} count of {int}", function (this: BoardWorld, label: string, count: number) {
   assert.ok(this.component);
   const text = this.component.render(100).join("\n");
   const icon = sectionIcon(label);
   assert.ok(text.includes(`${icon} ${label} ${count}`), `expected summary to include "${icon} ${label} ${count}"`);
 });
 
-Then("the task ledger board overlay is visible", function (this: BoardWorld) {
+Then("the board is visible", function (this: BoardWorld) {
   assert.ok(this.component);
   const lines = this.component.render(100).join("\n");
   assert.match(lines, /Task Ledger Board/);

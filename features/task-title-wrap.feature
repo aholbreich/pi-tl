@@ -1,12 +1,12 @@
 @title-wrap
-Feature: Task title wrapping in board overlay
+Feature: Task title wrapping on the board
 
-  As a user viewing the task ledger board,
+  As a developer viewing the board,
   I want long task titles to wrap to the next line instead of being truncated,
   so I can read the full title without opening the task details.
 
   Background:
-    Given the task ledger board overlay is open
+    Given the board is open
     And at least one task has a title longer than the available line width
 
   Scenario: Short title renders on a single line
