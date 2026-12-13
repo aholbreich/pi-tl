@@ -42,11 +42,11 @@ async function openBoardAndHandleSelection(
 		if (action === "implement") {
 			// Like Alt+I: claim for this session first; a rejected claim keeps the board open.
 			const actor = agentActor(ctx.sessionManager.getSessionId());
-			const claimed = await claimThenPrompt(ledger, ctx.cwd, id, actor, notifier(ctx), () => {
+			const claimed = await claimThenPrompt(ledger, ctx.cwd, id, actor, notifier(ctx), async () => {
+				await onLedgerChanged?.(ctx);
 				requestWorkflow(pi, ctx, action, id, true);
 			});
 			if (!claimed) continue;
-			await onLedgerChanged?.(ctx);
 			return;
 		}
 

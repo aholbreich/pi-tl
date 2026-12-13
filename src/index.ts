@@ -2,9 +2,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerTlCommands } from "./commands.js";
 import { TaskLedgerOverlay } from "./pi/overlay/controller.js";
 import { registerTlTools } from "./agent-tools.js";
-import { agentActor } from "./domain/claims.js";
 import { createLedgerPort } from "./infrastructure/create-ledger-port.js";
-import { buildTaskWorkflowPrompt } from "./prompts.js";
+import { registerOverlayShortcuts } from "./pi/overlay/shortcuts.js";
 
 /**
  * Main entry point for the Pi extension.
@@ -49,57 +48,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 		overlay.dispose();
 	});
 
-	pi.registerShortcut("alt+t", {
-		description: "Toggle Task Ledger overlay",
-		handler: async (ctx) => overlay.toggle(ctx),
-	});
-
-	pi.registerShortcut("alt+i", {
-		description: "Implement top ready Task Ledger task",
-		handler: async (ctx) => {
-			const id = overlay.firstReadyTaskId();
-			if (!id) {
-				ctx.ui.notify("No ready task available for Alt+i.", "info");
-				return;
-			}
-			const actor = agentActor(ctx.sessionManager.getSessionId());
-			const claimed = await ledger.claim(ctx.cwd, id, actor, (message, level) => ctx.ui.notify(message, level));
-			if (!claimed) {
-				await overlay.refresh(ctx);
-				return;
-			}
-			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "implement", { claimed: true }), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-			ctx.ui.notify(`Claimed ${id} and sent implement request to the agent.`, "info");
-			await overlay.refresh(ctx);
-		},
-	});
-
-	pi.registerShortcut("alt+r", {
-		description: "Refine top ready Task Ledger task",
-		handler: async (ctx) => {
-			const id = overlay.firstReadyTaskId();
-			if (!id) {
-				ctx.ui.notify("No ready task available for Alt+r.", "info");
-				return;
-			}
-			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "refine"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-			ctx.ui.notify(`Sent refine request for ${id} to the agent.`, "info");
-		},
-	});
-
-	pi.registerShortcut("alt+p", {
-		description: "Plan top ready Task Ledger task",
-		handler: async (ctx) => {
-			const id = overlay.firstReadyTaskId();
-			if (!id) {
-				ctx.ui.notify("No ready task available for Alt+p.", "info");
-				return;
-			}
-			pi.sendUserMessage(buildTaskWorkflowPrompt(id, "plan"), ctx.isIdle() ? undefined : { deliverAs: "followUp" });
-			ctx.ui.notify(`Sent plan request for ${id} to the agent.`, "info");
-		},
-	});
-
+	registerOverlayShortcuts({ pi, ledger, overlay });
 	registerTlTools(pi, ledger);
 	registerTlCommands(pi, ledger, async (ctx) => overlay.refresh(ctx));
 }
