@@ -39,6 +39,10 @@ export type RenderTaskLineOptions = {
 	prefixColor?: TaskVisualColor;
 	showTags?: boolean;
 	tagColor?: TaskVisualColor;
+	/** Colour of the id; defaults to primaryColor. */
+	idColor?: TaskVisualColor;
+	/** Colour of the title; defaults to primaryColor. */
+	titleColor?: TaskVisualColor;
 	selected?: boolean;
 };
 
@@ -58,6 +62,12 @@ export function priorityIcon(priority: unknown): { icon: string; color: "error" 
 
 export type RenderedLine = { text: string; visibleLength: number };
 
+/** " #a #b" when tags are wanted and the task has some. */
+function tagText(options: RenderTaskLineOptions): string {
+	const tags = options.task.tags;
+	return options.showTags && Array.isArray(tags) && tags.length > 0 ? ` #${tags.join(" #")}` : "";
+}
+
 /**
  * Render a task row structurally instead of splitting a preformatted label.
  * Returns one or more lines — long titles wrap to continuation lines instead
@@ -70,13 +80,15 @@ export type RenderedLine = { text: string; visibleLength: number };
 export function renderTaskLine(theme: TaskLineTheme, options: RenderTaskLineOptions): RenderedLine[] {
 	const id = typeof options.task.id === "string" ? options.task.id : "unknown";
 	const title = typeof options.task.title === "string" ? options.task.title : "(untitled)";
-	const tags = options.showTags && Array.isArray(options.task.tags) && options.task.tags.length > 0 ? ` #${options.task.tags.join(" #")}` : "";
+	const tags = tagText(options);
 	const { icon: priIcon, color: priColor } = priorityIcon(options.task.priority);
 
 	const prefix = options.prefix ?? "";
 	const leading = options.leading ?? "";
 	const sectionLabel = options.sectionLabel ? ` ${options.sectionLabel}:` : "";
-	const beforePriority = `${leading}${options.sectionIcon}${sectionLabel} ${id} `;
+	const marker = `${leading}${options.sectionIcon}${sectionLabel} `;
+	const beforePriority = `${marker}${id} `;
+	const titleColor = options.titleColor ?? options.primaryColor;
 	const usedWithoutTitle = prefix.length + beforePriority.length + priIcon.length + 1;
 
 	const style = (color: TaskVisualColor, text: string): string => theme.fg(color, options.selected ? theme.bold(text) : text);
@@ -84,19 +96,20 @@ export function renderTaskLine(theme: TaskLineTheme, options: RenderTaskLineOpti
 	// Build the styled prefix portion shared by the first line.
 	const firstPrefix =
 		style(options.prefixColor ?? "dim", prefix) +
-		style(options.primaryColor, beforePriority) +
+		style(options.primaryColor, marker) +
+		style(options.idColor ?? options.primaryColor, `${id} `) +
 		style(priColor, priIcon) +
-		style(options.primaryColor, " ");
+		style(titleColor, " ");
 
 	// Indent for continuation lines: visible spaces to align with title start.
 	const contIndent = " ".repeat(usedWithoutTitle);
-	const contIndentStyled = style(options.primaryColor, contIndent);
+	const contIndentStyled = style(titleColor, contIndent);
 
 	// Does the whole entry (title + tags) fit on one line?
 	const fullWidth = usedWithoutTitle + title.length + tags.length;
 	if (fullWidth <= options.width) {
 		return [{
-			text: firstPrefix + style(options.primaryColor, title) + style(options.tagColor ?? "muted", tags),
+			text: firstPrefix + style(titleColor, title) + style(options.tagColor ?? "muted", tags),
 			visibleLength: usedWithoutTitle + title.length + tags.length,
 		}];
 	}
@@ -106,7 +119,7 @@ export function renderTaskLine(theme: TaskLineTheme, options: RenderTaskLineOpti
 
 	return chunks.map((chunk, i) =>
 		i === 0
-			? { text: firstPrefix + style(options.primaryColor, chunk), visibleLength: usedWithoutTitle + chunk.length }
-			: { text: contIndentStyled + style(options.primaryColor, chunk), visibleLength: usedWithoutTitle + chunk.length },
+			? { text: firstPrefix + style(titleColor, chunk), visibleLength: usedWithoutTitle + chunk.length }
+			: { text: contIndentStyled + style(titleColor, chunk), visibleLength: usedWithoutTitle + chunk.length },
 	);
 }

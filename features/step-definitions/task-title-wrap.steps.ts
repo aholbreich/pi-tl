@@ -57,7 +57,7 @@ function listing(world: WrapWorld): Listing {
       indicator = row.trim();
       continue;
     }
-    const id = /^[▸·] \S+ (task-[\w-]+) /.exec(row)?.[1];
+    const id = /^[▸ ] \S+ (task-[\w-]+) /.exec(row)?.[1];
     if (id) entries.set(id, current = []);
     assert.ok(current, `unexpected row before the first task: ${row}`);
     current.push(row);
@@ -67,7 +67,7 @@ function listing(world: WrapWorld): Listing {
 
 /** The title text of a listed task, joined across its lines. */
 function titleOf(rows: string[]): string {
-  const column = /^[▸·] \S+ task-[\w-]+ \S+ /.exec(rows[0])?.[0].length;
+  const column = /^[▸ ] \S+ task-[\w-]+ \S+ /.exec(rows[0])?.[0].length;
   assert.ok(column, `expected task metadata before the title: ${rows[0]}`);
   return rows.map((row) => row.slice(column)).join(" ");
 }

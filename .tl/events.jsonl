@@ -800,3 +800,11 @@
 {"event":"refined","time":"2026-12-13T23:04:30Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","task_id":"task-yzp"}
 {"time":"2026-12-13T23:09:28Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"note_added","task_id":"task-yzp"}
 {"event":"closed","time":"2026-12-13T23:09:28Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","task_id":"task-yzp"}
+{"time":"2026-12-13T23:16:24Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"created","task_id":"task-1cn"}
+{"time":"2026-12-13T23:16:24Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"reference_added","value":"src/pi/board/view.ts","task_id":"task-1cn"}
+{"time":"2026-12-13T23:16:24Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"reference_added","value":"src/pi/overlay/view.ts","task_id":"task-1cn"}
+{"time":"2026-12-13T23:16:24Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"reference_added","value":"src/pi/shared/task-row.ts","task_id":"task-1cn"}
+{"time":"2026-12-13T23:16:25Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"claimed","task_id":"task-1cn"}
+{"time":"2026-12-13T23:18:54Z","actor":"pi:01a27132-ea6b-748d-bfe7-ffa698c04a03","event":"claimed","task_id":"task-swu"}
+{"time":"2026-12-13T23:18:57Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"note_added","task_id":"task-1cn"}
+{"event":"closed","time":"2026-12-13T23:18:57Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","task_id":"task-1cn"}

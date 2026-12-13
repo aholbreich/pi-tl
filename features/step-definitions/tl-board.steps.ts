@@ -120,7 +120,7 @@ function rendered(world: BoardWorld): string {
 
 function taskRows(world: BoardWorld) {
   return rendered(world).split("\n").flatMap(line => {
-    const match = /^│\s+[▸·] (\S+) (\S+) /.exec(line);
+    const match = /^│ [▸ ] (\S+) (\S+) /.exec(line);
     return match ? [{ icon: match[1], id: match[2] }] : [];
   });
 }

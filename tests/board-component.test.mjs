@@ -62,9 +62,9 @@ test("first task is selected in list mode", () => {
 	assert.match(renderLines(c), /▸.*t1/);
 });
 
-test("unselected tasks use dot pointer", () => {
+test("unselected tasks have no pointer", () => {
 	const c = createComponent({ sections: [section("Ready", "○", ["t1", "t2"])] });
-	assert.match(renderLines(c), /·.*t2/);
+	assert.match(renderLines(c), /│ {3}○ t2/);
 });
 
 // ---------------------------------------------------------------------------
@@ -76,7 +76,7 @@ test("arrow down moves selection to next task", () => {
 	c.handleInput("\x1b[B"); // legacy CSI down
 	const lines = renderLines(c);
 	assert.match(lines, /▸.*t2/);
-	assert.match(lines, /·.*t1/);
+	assert.match(lines, /│ {3}○ t1/);
 });
 
 test("\"j\" key moves selection to next task", () => {
@@ -570,7 +570,7 @@ test("overflowing summary keeps Done and Cancelled and elides the middle", () =>
 			section("Cancelled", "✗", ["t9"]),
 		],
 	});
-	const summary = c.render(80)[2];
+	const summary = c.render(80)[1];
 	assert.match(summary, /…/);
 	assert.match(summary, /✓ Done 1/);
 	assert.match(summary, /✗ Cancelled 1/);
@@ -653,16 +653,30 @@ test("details mode key footer rows align to the exact right edge even with fewer
 	assert.ok(stripTags(keyLine2).endsWith(" │"));
 });
 
-test("selected task with a wrapped title highlights every title line in the accent color", () => {
-	const marked = { fg: (c, t) => `<${c}>${t}</${c}>`, bg: (_c, t) => t, bold: (t) => `<b>${t}</b>` };
+test("selected task with a wrapped title keeps every line bold on the selection background", () => {
+	const marked = { fg: (c, t) => `<${c}>${t}</${c}>`, bg: (c, t) => c === "selectedBg" ? `<sel>${t}</sel>` : t, bold: (t) => `<b>${t}</b>` };
 	const { TaskLedgerBoardComponent } = loadBoard();
 	const title = "Show blocked prerequisites on the board so developers can see why a task waits before they start it";
 	const c = new TaskLedgerBoardComponent(tui(), marked, [{ label: "Ready", icon: "○", args: [], tasks: [task("task-deps", { title })] }], async () => "", () => {});
 	const rows = c.render(80).filter((line) => /Show blocked|before they start/.test(line));
 	assert.equal(rows.length, 2);
-	assert.ok(rows[0].includes("<accent><b>Show blocked prerequisites on the board so developers can</b></accent>"));
-	assert.ok(rows[1].includes("<accent><b>see why a task waits before they start it</b></accent>"));
-	for (const row of rows) assert.doesNotMatch(row, /<success>/, "selected title must not keep its section color");
+	assert.ok(rows[0].includes("<text><b>Show blocked prerequisites on the board so developers can</b></text>"));
+	assert.ok(rows[1].includes("<text><b>see why a task waits before they start it</b></text>"));
+	for (const row of rows) assert.match(row, /^<text>│<\/text><sel> .* <\/sel><text>│<\/text>$/, "the whole row is on the selection background");
+});
+
+test("unselected rows colour only the section icon; ids are dim and closed titles too", () => {
+	const marked = { fg: (c, t) => `<${c}>${t}</${c}>`, bg: (_c, t) => t, bold: (t) => t };
+	const { TaskLedgerBoardComponent } = loadBoard();
+	const sections = [
+		{ label: "Ready", icon: "○", args: [], tasks: [task("task-top"), task("task-next")] },
+		{ label: "Done", icon: "✓", args: [], tasks: [task("task-old")] },
+	];
+	const c = new TaskLedgerBoardComponent(tui(), marked, sections, async () => "", () => {});
+	c.handleInput("a");
+	const row = (id) => c.render(80).find((line) => line.includes(`${id} `) && !line.includes("Board"));
+	assert.match(row("task-next"), /<accent>○ <\/accent><dim>task-next <\/dim>.*<text>Task task-next<\/text>/);
+	assert.match(row("task-old"), /<dim>task-old <\/dim>.*<dim>Task task-old<\/dim>/);
 });
 
 test("board is a rounded frame with a centered title, padded rows and a compact pointer", () => {

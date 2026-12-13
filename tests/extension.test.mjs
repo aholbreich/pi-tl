@@ -291,7 +291,7 @@ test("shared task row renderer omits status words and colors tags separately", (
 	});
 
 	assert.doesNotMatch(row[0].text, /Ready:|\/open/);
-	assert.match(row[0].text, /\[accent\]▶ ○ task-board /);
+	assert.match(row[0].text, /\[accent\]▶ ○ \[\/accent\]\[accent\]task-board /);
 	assert.match(row[0].text, /\[warning\]▲\[\/warning\]/);
 	assert.match(row[0].text, /\[muted\] #ux\[\/muted\]/);
 });

@@ -1,5 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { BoardSection } from "../../domain/sections.js";
+import { isClosedSection, type BoardSection } from "../../domain/sections.js";
 import type { BoardState } from "./state.js";
 import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
 import { truncateText } from "../shared/text.js";
@@ -20,13 +20,10 @@ export function renderBoard(state: BoardState, theme: Theme, width: number): str
 	const title = state.selected ? `Task Ledger Board - ${state.selected.id}` : "Task Ledger Board";
 	return [
 		panel.borderTop(title),
-		panel.empty(),
 		summaryLine(panel, theme, state.sections),
-		panel.empty(),
 		panel.separator(),
 		...(state.isShowingDetails ? detailsLines(panel, theme, state) : listLines(panel, theme, state)),
 		panel.separator(),
-		panel.empty(),
 		...keyHintLines(panel, theme, keyHints(state)),
 		panel.borderBottom(),
 	];
@@ -51,6 +48,14 @@ class Panel {
 		const border = this.theme.fg("text", "│");
 		const padding = " ".repeat(Math.max(0, this.innerWidth - visibleLength));
 		return this.background(`${border} ${text}${padding} ${border}`);
+	}
+
+	/** Styled text on the selection background, filling the whole width between the borders. */
+	highlighted({ text, visibleLength }: RenderedLine): string {
+		const border = this.theme.fg("text", "│");
+		const padding = " ".repeat(Math.max(0, this.innerWidth - visibleLength));
+		const row = this.theme.bg("selectedBg", ` ${text}${padding} `);
+		return this.background(`${border}${row}${panelBackgroundAnsi(this.theme)}${border}`);
 	}
 
 	empty(): string {
@@ -88,15 +93,19 @@ function listLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 	const { items, offset, total } = state.visibleEntries();
 	const lines = items.flatMap((entry) => {
 		const isSelected = entry.id === state.selected?.id;
-		return renderTaskLine(theme, {
-			prefix: isSelected ? "▸ " : "· ",
-			prefixColor: isSelected ? "accent" : "dim",
+		const closed = isClosedSection(entry.section);
+		const rows = renderTaskLine(theme, {
+			prefix: isSelected ? "▸ " : "  ",
+			prefixColor: "accent",
 			sectionIcon: sectionStyle(entry.section).icon,
 			task: entry.task,
-			primaryColor: isSelected ? "accent" : sectionStyle(entry.section).color,
+			primaryColor: sectionStyle(entry.section).color,
+			idColor: isSelected ? "accent" : "dim",
+			titleColor: closed && !isSelected ? "dim" : "text",
 			width: panel.innerWidth,
 			selected: isSelected,
-		}).map((row) => panel.styled(row));
+		});
+		return rows.map((row) => isSelected ? panel.highlighted(row) : panel.styled(row));
 	});
 	if (total > items.length) {
 		lines.push(panel.text(`Showing ${offset + 1}-${offset + items.length} of ${total}`, "dim"));

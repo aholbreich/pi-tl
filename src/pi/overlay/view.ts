@@ -99,6 +99,8 @@ function appendSection(layout: OverlayLayout, theme: Theme, width: number, secti
 				sectionIcon: style.icon,
 				task,
 				primaryColor: style.color,
+				idColor: "dim",
+				titleColor: "text",
 				width,
 			}),
 			section.label === "Ready" && index === 0,
