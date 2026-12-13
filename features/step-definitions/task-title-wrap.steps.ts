@@ -2,7 +2,7 @@ import { After, Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { openTaskLedgerBoard, type TaskLedgerBoardComponent } from "../../src/board.js";
-import { LedgerService } from "../../src/ledger-service.js";
+import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
 const WIDTH = 80;
@@ -107,7 +107,7 @@ Given("the task ledger board overlay is open", async function (this: WrapWorld) 
       notify: (message: string) => assert.fail(message),
     },
   } as unknown as ExtensionContext;
-  await openTaskLedgerBoard(new LedgerService(), ctx);
+  await openTaskLedgerBoard(createLedgerPort(), ctx);
   assert.ok(component, "expected the actual board component to open");
   this.wrap = { component, subject: tasks[0], rows: [], navigation: [], cleanup: fixture.cleanup };
 });

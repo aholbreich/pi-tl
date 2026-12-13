@@ -23,7 +23,7 @@ export type ClaimResult =
 
 type Actor = { actor: string };
 type Message = Actor & { message: string };
-export type CreateFields = Actor & {
+type CreateFields = Actor & {
 	title: string;
 	description?: string;
 	priority?: Priority;
@@ -31,7 +31,7 @@ export type CreateFields = Actor & {
 	tags?: readonly string[];
 	references?: readonly string[];
 };
-export type RefineFields = Actor & {
+type RefineFields = Actor & {
 	title?: string;
 	description?: string;
 	priority?: Priority;
@@ -60,8 +60,8 @@ export interface Ledger {
 	removeDependency(id: string, target: string, options: Actor): Promise<Task>;
 }
 
-export type LedgerSummary = { inventory: Task[]; ready: Task[] };
-export type LedgerInventory = LedgerSummary & { stale: Task[] };
+type LedgerSummary = { inventory: Task[]; ready: Task[] };
+type LedgerInventory = LedgerSummary & { stale: Task[] };
 
 export interface LedgerPort extends LedgerDiscoveryPort, LedgerChangeSource {
 	readSummary(cwd: string): Promise<LedgerSummary>;

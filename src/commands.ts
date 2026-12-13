@@ -204,7 +204,7 @@ const FINAL: ReadonlySet<string> = new Set(["done", "cancelled"]);
  * nobody here when another actor does.
  */
 function guardedActor(task: Task, ctx: ExtensionContext): { actor?: string; holder?: string } {
-	const holder = activeClaimHolder(task);
+	const holder = activeClaimHolder(task, Date.now());
 	if (!holder) return { actor: HUMAN_ACTOR };
 	if (holder === agentActor(ctx.sessionManager.getSessionId())) return { actor: holder, holder };
 	return { holder };

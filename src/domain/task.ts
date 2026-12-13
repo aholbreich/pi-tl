@@ -1,5 +1,5 @@
 export type Priority = "low" | "medium" | "high";
-export type TaskStatus = "open" | "in_progress" | "blocked" | "pending_human" | "done" | "cancelled";
+type TaskStatus = "open" | "in_progress" | "blocked" | "pending_human" | "done" | "cancelled";
 
 /** Task data used by the extension, independent of its storage format. */
 export interface Task {

@@ -3,7 +3,7 @@ import { openLedger } from "@aholbreich/tl-sdk";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { LedgerService } from "../../src/ledger-service.js";
+import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { TaskLedgerOverlay } from "../../src/task-summary-overlay.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
@@ -27,7 +27,7 @@ interface LiveWorld { live: Live }
 Given("the task summary shows the ready task {string}", async function (this: LiveWorld, id: string) {
 	const fixture = await createLedgerFixture([{ id, title: "Sign in with SSO" }]);
 	const statuses: string[] = [];
-	const overlay = new TaskLedgerOverlay(new LedgerService());
+	const overlay = new TaskLedgerOverlay(createLedgerPort());
 	const widget: Live["widget"] = { current: undefined };
 	this.live = { cwd: fixture.cwd, cleanup: fixture.cleanup, overlay, statuses, widget };
 	await overlay.refresh({

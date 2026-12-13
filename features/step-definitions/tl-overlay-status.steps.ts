@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "../../tests/ledger-fixture.mjs";
-import { LedgerService } from "../../src/ledger-service.js";
+import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { TaskLedgerOverlay } from "../../src/task-summary-overlay.js";
 
 const theme = {
@@ -75,7 +75,7 @@ Given("an unsupported task ledger exists in the working directory", function (th
 
 async function refresh(world: OverlayStatusWorld, cwd: string) {
 	const current = state(world);
-	const overlay = new TaskLedgerOverlay(new LedgerService());
+	const overlay = new TaskLedgerOverlay(createLedgerPort());
 	current.overlay = overlay;
 	const path = process.env.PATH;
 	if (current.brokenCli) process.env.PATH = [current.brokenCli.directory, path].join(delimiter);

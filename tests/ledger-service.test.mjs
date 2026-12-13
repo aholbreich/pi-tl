@@ -7,9 +7,11 @@ import { openLedger } from "@aholbreich/tl-sdk";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "./ledger-fixture.mjs";
 import { loadTlModule } from "./helpers.mjs";
 
-const { activeClaimHolder, agentActor, formatTask, LedgerService } = loadTlModule("ledger-service.ts");
+const { activeClaimHolder, agentActor } = loadTlModule("domain/claims.ts");
+const { formatTask } = loadTlModule("pi/shared/task-details.ts");
+const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
 
-const service = new LedgerService();
+const service = createLedgerPort();
 
 const tasks = [
 	{ id: "task-zlow", title: "Polish help text", priority: "low" },
@@ -64,7 +66,8 @@ test("LedgerService.showTask formats stable task details from the SDK", async (t
 	]);
 	t.after(fixture.cleanup);
 
-	const text = await service.showTask(fixture.cwd, "task-details");
+	const { task } = await service.readDetails(fixture.cwd, "task-details", true);
+	const text = formatTask(task);
 
 	assert.match(text, /^ID: task-details$/m);
 	assert.match(text, /^Title: Inspect dependency details$/m);
@@ -78,7 +81,9 @@ test("LedgerService.showTask reports an empty dependency list explicitly", async
 	const fixture = await createLedgerFixture([{ id: "task-independent", title: "Independent task" }]);
 	t.after(fixture.cleanup);
 
-	assert.match(await service.showTask(fixture.cwd, "task-independent"), /^Depends On: none$/m);
+	const { task, events } = await service.readDetails(fixture.cwd, "task-independent", false);
+	assert.match(formatTask(task), /^Depends On: none$/m);
+	assert.deepEqual(events, []);
 });
 
 for (const [label, arrange, code] of [
@@ -227,7 +232,7 @@ test("LedgerService.cancel fails with an error for a task actively claimed by an
 	assert.equal(await service.cancel(fixture.cwd, "task-active", "Not needed", notices.notify), false);
 
 	assert.deepEqual(notices.notices.map(({ level }) => level), ["error"]);
-	const task = await service.readTask(fixture.cwd, "task-active");
+	const task = await (await openLedger(fixture.cwd)).readTask("task-active");
 	assert.equal(task.status, "in_progress");
 	assert.equal(task.claim.actor, "test-suite");
 	assert.deepEqual(task.notes, []);
@@ -243,7 +248,7 @@ test("LedgerService warns about the fallback lock once per session across two wr
 	const fixture = await createLedgerFixture([{ id: "task-one" }, { id: "task-two" }]);
 	t.after(fixture.cleanup);
 	const notices = recorder();
-	const session = new LedgerService();
+	const session = createLedgerPort();
 
 	assert.equal(await session.claim(fixture.cwd, "task-one", "pi:session-7f3a", notices.notify), true);
 	assert.equal(await session.claim(fixture.cwd, "task-two", "pi:session-7f3a", notices.notify), true);
@@ -257,7 +262,7 @@ test("LedgerService warns about the fallback lock once per session across two wr
 test("LedgerService.ledgerDir finds the parent ledger the SDK would open", async (t) => {
 	const fixture = await createLedgerFixture([], { child: true });
 	t.after(fixture.cleanup);
-	const service = new LedgerService();
+	const service = createLedgerPort();
 	assert.equal(await service.ledgerDir(fixture.cwd), join(realpathSync(fixture.root), ".tl"));
 	assert.equal(await service.ledgerDir(tmpdir()), undefined);
 });
@@ -265,7 +270,7 @@ test("LedgerService.ledgerDir finds the parent ledger the SDK would open", async
 test("LedgerService.watch reports a burst of ledger changes once and stops cleanly", async (t) => {
 	const fixture = await createLedgerFixture([{ id: "task-a01" }, { id: "task-a02" }]);
 	t.after(fixture.cleanup);
-	const service = new LedgerService();
+	const service = createLedgerPort();
 	let calls = 0;
 	const stop = service.watch(await service.ledgerDir(fixture.cwd), () => calls++, 50);
 	assert.equal(typeof stop, "function");
@@ -281,7 +286,7 @@ test("LedgerService.watch reports a burst of ledger changes once and stops clean
 });
 
 test("under Bun the native lock addon is avoided unless the user chose a lock mode", () => {
-	const { avoidNativeLockUnderBun } = loadTlModule("ledger-service.ts");
+	const { avoidNativeLockUnderBun } = loadTlModule("infrastructure/sdk-adapter.ts");
 	const env = {};
 	assert.equal(avoidNativeLockUnderBun({ node: "26.3.0", bun: "1.4.4" }, env), true);
 	assert.equal(env.TL_SDK_LOCK, "fallback");

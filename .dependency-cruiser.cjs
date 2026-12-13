@@ -15,21 +15,31 @@ module.exports = {
       to: { pathNot: PURE },
     },
     {
-      name: 'ledger-access-does-not-know-ui', severity: 'error',
-      from: { path: '^src/ledger-[a-z]+\\.ts$' },
-      to: { path: '^src/(agent-tools|board.*|commands|index|task-summary-overlay)\\.ts$' },
+      name: 'domain-is-independent', severity: 'error',
+      from: { path: '^src/domain/' }, to: { pathNot: '^src/domain/' },
     },
     {
-      name: 'ledger-only-through-service', severity: 'error',
-      comment: 'Board, summary, commands and agent tools reach the ledger through ledger-service.ts.',
-      from: { path: '^src/', pathNot: '^src/ledger-(service|feedback)\\.ts$' },
+      name: 'application-only-knows-domain-and-ports', severity: 'error',
+      from: { path: '^src/application/' }, to: { pathNot: '^src/(application|domain)/' },
+    },
+    {
+      name: 'infrastructure-does-not-know-presentation', severity: 'error',
+      from: { path: '^src/infrastructure/' }, to: { path: '^src/', pathNot: '^src/(application|domain|infrastructure)/' },
+    },
+    {
+      name: 'construct-adapters-at-the-entry-point', severity: 'error',
+      from: { path: '^src/', pathNot: '^src/(infrastructure/|index\\.ts$)' }, to: { path: '^src/infrastructure/' },
+    },
+    {
+      name: 'sdk-only-in-adapter', severity: 'error',
+      from: { path: '^src/', pathNot: '^src/infrastructure/sdk-adapter\\.ts$' },
       to: { path: '@aholbreich/tl-sdk' },
     },
     {
       name: 'board-view-only-renders', severity: 'error',
       comment: 'Load data in board.ts and keep state changes in board-state.ts.',
       from: { path: '^src/board-view\\.ts$' },
-      to: { path: '^src/(board|commands|index|ledger-[a-z]+)\\.ts$' },
+      to: { path: '^src/((application|infrastructure)/|(board|commands|index)\\.ts$)' },
     },
     {
       name: 'no-direct-child-process', severity: 'error',

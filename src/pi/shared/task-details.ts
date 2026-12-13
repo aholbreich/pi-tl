@@ -10,7 +10,7 @@ function referenceLabel(ref: string): string {
 }
 
 /** A task's events, oldest first, as a Markdown section. */
-export function formatHistory(events: readonly LedgerEvent[]): string {
+function formatHistory(events: readonly LedgerEvent[]): string {
 	const lines = events.map((event) => {
 		const by = event.actor ? " by " + event.actor : "";
 		const value = event.value ? ": " + event.value : "";

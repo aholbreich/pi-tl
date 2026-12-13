@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { openLedger } from "@aholbreich/tl-sdk";
 import { test } from "node:test";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "./ledger-fixture.mjs";
 import { loadTlModule } from "./helpers.mjs";
 
 const { TaskLedgerOverlay } = loadTlModule("task-summary-overlay.ts");
-const { LedgerService } = loadTlModule("ledger-service.ts");
+const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
 
 const theme = {
 	fg: (color, text) => `[${color}]${text}[/${color}]`,
@@ -14,7 +13,7 @@ const theme = {
 async function refreshOverlay(t, fixture) {
 	const statuses = [];
 	const widgets = [];
-	const overlay = new TaskLedgerOverlay(new LedgerService());
+	const overlay = new TaskLedgerOverlay(createLedgerPort());
 	t.after(() => overlay.dispose());
 	await overlay.refresh({
 		cwd: fixture.cwd,
@@ -105,8 +104,7 @@ test("a disposed overlay ignores later refreshes and starts no watcher", async (
 	const statusCalls = statuses.length;
 	const widgetCalls = widgets.length;
 	let watched = 0;
-	const watchingService = new LedgerService();
-	watchingService.watch = () => { watched++; return () => {}; };
+	const watchingService = { watch() { watched++; return () => {}; } };
 	const lateOverlay = new TaskLedgerOverlay(watchingService);
 	lateOverlay.dispose();
 
@@ -119,29 +117,31 @@ test("a disposed overlay ignores later refreshes and starts no watcher", async (
 });
 
 test("an older refresh that finishes last does not overwrite the newer snapshot", async (t) => {
-	const fixture = await createLedgerFixture([{ id: "task-aaa", title: "First" }, { id: "task-bbb", title: "Second" }]);
-	t.after(fixture.cleanup);
+	const first = { id: "task-aaa", title: "First", status: "open" };
+	const second = { id: "task-bbb", title: "Second", status: "open" };
+	let snapshot = { inventory: [first, second], ready: [first, second] };
 	let releaseFirstWatch;
 	let firstWatchReached;
 	const reached = new Promise((resolve) => { firstWatchReached = resolve; });
-	const service = new LedgerService();
-	const ledgerDir = service.ledgerDir.bind(service);
 	let calls = 0;
-	service.ledgerDir = async (cwd) => {
-		if (calls++ === 0) {
-			firstWatchReached();
-			await new Promise((resolve) => { releaseFirstWatch = resolve; });
-		}
-		return ledgerDir(cwd);
+	const service = {
+		readSummary: async () => snapshot,
+		async ledgerDir() {
+			if (calls++ === 0) {
+				firstWatchReached();
+				await new Promise((resolve) => { releaseFirstWatch = resolve; });
+			}
+			return undefined;
+		},
 	};
 	const statuses = [];
 	const overlay = new TaskLedgerOverlay(service);
 	t.after(() => overlay.dispose());
-	const ctx = { cwd: fixture.cwd, signal: undefined, hasUI: true, ui: { theme, setStatus: (_key, value) => statuses.push(value), setWidget: () => {} } };
+	const ctx = { cwd: "in-memory", signal: undefined, hasUI: true, ui: { theme, setStatus: (_key, value) => statuses.push(value), setWidget: () => {} } };
 
 	const older = overlay.refresh(ctx);
 	await reached;
-	await (await openLedger(fixture.cwd)).claim("task-aaa", { actor: "terminal:alice" });
+	snapshot = { inventory: [{ ...first, status: "in_progress" }, second], ready: [second] };
 	await overlay.refresh(ctx);
 	const newer = statuses.at(-1);
 	releaseFirstWatch();
