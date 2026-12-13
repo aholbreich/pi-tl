@@ -376,8 +376,14 @@ test("tl-board opens keyboard navigable overlay, claims the task and sends the i
 	assert.equal(sentMessages.length, 1);
 	assert.match(sentMessages[0].message, /Implement task task-board/);
 	assert.match(sentMessages[0].message, /Pi already claimed task-board for this session/);
-	const claimed = await (await openLedger(fixture.cwd)).readTask("task-board");
+	const ledger = await openLedger(fixture.cwd);
+	const claimed = await ledger.readTask("task-board");
 	assert.equal(claimed.claim.actor, "pi:session-7f3a");
+	if (await ledger.lockMode() === "fallback") {
+		const warning = notifications.shift();
+		assert.equal(warning?.level, "warning");
+		assert.match(warning.message, /Fallback lock/);
+	}
 	assert.deepEqual(notifications, [{ message: "Sent implement request for task-board to the agent.", level: "info" }]);
 });
 

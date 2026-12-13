@@ -304,5 +304,5 @@ async function createOne(ledger: LedgerService, cwd: string, actor: string, inpu
 		? `${createdId} created, but ${links.failed.step} failed: ${links.failed.message}`
 		: `${createdId} ${done.join(", ")}.`;
 	const text = partial && !links.failed ? [partial, ...links.done.map((step) => `${step}.`)].join(" ") : linked;
-	return { id: createdId, failed: Boolean(links.failed), text: [...report.warnings, ...links.warnings, text].join(" ") };
+	return { id: createdId, failed: Boolean(links.failed), text: [text, ...report.warnings, ...links.warnings].join(" ") };
 }

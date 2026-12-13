@@ -1,6 +1,6 @@
-# Upgrading to pi-tl 0.7.0
+# Upgrading to pi-tl 1.0.0
 
-pi-tl 0.7.0 works with task ledgers through the bundled [tl TypeScript SDK](https://github.com/aholbreich/tl-sdk-typescript)
+pi-tl 1.0.0 works with task ledgers through the bundled [tl TypeScript SDK](https://github.com/aholbreich/tl-sdk-typescript)
 (`@aholbreich/tl-sdk` 0.12.2). **The `tl` CLI is no longer needed**: not for browsing, `/tl-init`, board actions, shortcuts or
 the agent. The extension runs no processes.
 
