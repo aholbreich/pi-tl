@@ -2,7 +2,7 @@ import { After, Given, Then, When } from "@cucumber/cucumber";
 import { openLedger } from "@aholbreich/tl-sdk";
 import { registerAgentTools, type ToolResult } from "../support/agent-fixture.js";
 import assert from "node:assert/strict";
-import { chmodSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
@@ -12,7 +12,6 @@ interface FeedbackWorld {
 		cleanup: () => void;
 		execute: ReturnType<typeof registerAgentTools>;
 		results: ToolResult[];
-		eventsFile?: string;
 		lockBefore?: { saved: boolean; value: string | undefined };
 	};
 }
@@ -39,10 +38,11 @@ Given("the ledger holds the task {string}", async function (this: FeedbackWorld,
 });
 
 Given("the ledger cannot record history events", function (this: FeedbackWorld) {
-	if (process.getuid?.() === 0) return "skipped"; // file permissions are not enforced for root
-	const state = feedback(this);
-	state.eventsFile = join(state.cwd, ".tl", "events.jsonl");
-	chmodSync(state.eventsFile, 0o444);
+	// A directory in place of the journal makes every append fail with EISDIR,
+	// for root too, while task files stay writable.
+	const journal = join(feedback(this).cwd, ".tl", "events.jsonl");
+	rmSync(journal);
+	mkdirSync(journal);
 });
 
 Given("the ledger cannot prevent other tools from writing at the same time", function (this: FeedbackWorld) {
@@ -96,6 +96,5 @@ After({ tags: "@ledger-write-feedback" }, function (this: FeedbackWorld) {
 		if (state.lockBefore.value === undefined) delete process.env.TL_SDK_LOCK;
 		else process.env.TL_SDK_LOCK = state.lockBefore.value;
 	}
-	if (state.eventsFile) chmodSync(state.eventsFile, 0o644);
 	state.cleanup();
 });
