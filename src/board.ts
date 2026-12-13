@@ -2,15 +2,18 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { groupIntoSections, type BoardSection } from "./board-sections.js";
 import { boardEntries, BoardState, type BoardSelection } from "./board-state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./board-view.js";
-import { ledgerErrorMessage } from "./ledger-feedback.js";
-import type { LedgerService } from "./ledger-service.js";
+import { ledgerErrorMessage } from "./application/ledger-errors.js";
+import type { LedgerPort } from "./application/ledger-port.js";
+import { formatTaskWithHistory } from "./pi/shared/task-details.js";
 
 const BOARD_OVERLAY_WIDTH = 80;
+
+type BoardLedger = Pick<LedgerPort, "readInventory" | "readDetails">;
 
 type BoardTui = { requestRender(): void };
 
 /** Load the ledger and show the board until the user closes it or picks an action. */
-export async function openTaskLedgerBoard(ledger: LedgerService, ctx: ExtensionContext): Promise<BoardSelection | undefined> {
+export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionContext): Promise<BoardSelection | undefined> {
 	const { cwd } = ctx;
 	let sections: BoardSection[];
 	try {
@@ -27,7 +30,7 @@ export async function openTaskLedgerBoard(ledger: LedgerService, ctx: ExtensionC
 
 	return ctx.ui.custom<BoardSelection | undefined>(
 		(tui, theme, _keybindings, done) =>
-			new TaskLedgerBoardComponent(tui, theme, sections, (id) => ledger.showTask(cwd, id).catch(ledgerErrorMessage), done),
+			new TaskLedgerBoardComponent(tui, theme, sections, (id) => ledger.readDetails(cwd, id, true).then(({ task, events }) => formatTaskWithHistory(task, events)).catch(ledgerErrorMessage), done),
 		{
 			overlay: true,
 			overlayOptions: {

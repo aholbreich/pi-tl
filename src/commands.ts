@@ -1,11 +1,16 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openTaskLedgerBoard } from "./board.js";
 import type { LifecycleAction } from "./board-state.js";
-import { ledgerErrorMessage } from "./ledger-feedback.js";
-import { activeClaimHolder, agentActor, HUMAN_ACTOR, type Ledger, type LedgerService, type Notify, type Priority, type Task } from "./ledger-service.js";
+import { ledgerErrorMessage } from "./application/ledger-errors.js";
+import type { Ledger, LedgerPort, Notify } from "./application/ledger-port.js";
+import { activeClaimHolder, agentActor, HUMAN_ACTOR } from "./domain/claims.js";
+import type { Priority, Task } from "./domain/task.js";
 import { buildCapturePrompt, buildTriagePrompt, buildTaskWorkflowPrompt, type WorkflowAction } from "./prompts.js";
 
 const TL_BOARD_SHORTCUT = "alt+l";
+
+type BoardActionLedger = Pick<LedgerPort, "readInventory" | "readDetails" | "readTask" | "claim" | "cancel" | "remove" | "changeAs">;
+type CommandLedger = BoardActionLedger & Pick<LedgerPort, "discover" | "init">;
 
 const LIFECYCLE_ACTIONS = {
 	cancel: {
@@ -35,7 +40,7 @@ const LIFECYCLE_ACTIONS = {
  * They are different from tools: tools are called by the model, commands are
  * usually called directly by the user.
  */
-export function registerTlCommands(pi: ExtensionAPI, ledger: LedgerService, onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>): void {
+export function registerTlCommands(pi: ExtensionAPI, ledger: CommandLedger, onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>): void {
 	pi.registerCommand("tl-capture", {
 		description: "Capture rough todos and ask the agent to refine them into task ledger tasks",
 		handler: async (args, ctx) => {
@@ -101,7 +106,7 @@ export function registerTlCommands(pi: ExtensionAPI, ledger: LedgerService, onLe
 	});
 }
 
-async function openBoardAndHandleSelection(pi: ExtensionAPI, ledger: LedgerService, ctx: ExtensionContext, onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>): Promise<void> {
+async function openBoardAndHandleSelection(pi: ExtensionAPI, ledger: BoardActionLedger, ctx: ExtensionContext, onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>): Promise<void> {
 	// Re-open the board after lifecycle actions (cancel/remove) so the user
 	// can continue browsing without the overlay losing keyboard focus.
 	while (true) {
@@ -132,7 +137,7 @@ async function openBoardAndHandleSelection(pi: ExtensionAPI, ledger: LedgerServi
 
 /** Ask for confirmation and a reason, then cancel or remove the task as the human actor. */
 async function confirmAndRunLifecycleAction(
-	ledger: LedgerService,
+	ledger: Pick<LedgerPort, "readTask" | "cancel" | "remove">,
 	ctx: ExtensionContext,
 	action: Exclude<LifecycleAction, "edit">,
 	id: string,
@@ -158,7 +163,7 @@ async function confirmAndRunLifecycleAction(
 	ctx.ui.notify(`${text.pastTense} ${id}.`, "info");
 }
 
-async function isCancelled(ledger: LedgerService, ctx: ExtensionContext, id: string): Promise<boolean> {
+async function isCancelled(ledger: Pick<LedgerPort, "readTask">, ctx: ExtensionContext, id: string): Promise<boolean> {
 	let status: string;
 	try {
 		status = (await ledger.readTask(ctx.cwd, id)).status;
@@ -209,7 +214,7 @@ function heldMessage(task: Task, holder: string): string {
 	return `${task.id} is claimed by ${holder} until ${task.claim?.expires_at ?? "further notice"}. Ask them to release it, or wait until the claim expires.`;
 }
 
-async function cancellingActor(ledger: LedgerService, ctx: ExtensionContext, id: string): Promise<string | undefined> {
+async function cancellingActor(ledger: Pick<LedgerPort, "readTask">, ctx: ExtensionContext, id: string): Promise<string | undefined> {
 	let task: Task;
 	try {
 		task = await ledger.readTask(ctx.cwd, id);
@@ -277,7 +282,7 @@ function withText<T>(text: string | undefined, build: (text: string) => T): T | 
 }
 
 /** Let the developer pick and apply one edit to a task, as the human actor. Returns whether the ledger changed. */
-async function editTask(ledger: LedgerService, ctx: ExtensionContext, id: string): Promise<boolean> {
+async function editTask(ledger: Pick<LedgerPort, "readTask" | "changeAs">, ctx: ExtensionContext, id: string): Promise<boolean> {
 	let task: Task;
 	try {
 		task = await ledger.readTask(ctx.cwd, id);

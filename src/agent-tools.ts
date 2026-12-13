@@ -1,8 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Type, type Static } from "typebox";
-import { agentActor, formatHistory, formatTask, type LedgerService, type Priority as TaskPriority, type StepReport, type Task, type WriteStep } from "./ledger-service.js";
-import { ledgerErrorMessage, storedTaskId } from "./ledger-feedback.js";
+import { ledgerErrorMessage, storedTaskId } from "./application/ledger-errors.js";
+import type { LedgerPort, StepReport, WriteStep } from "./application/ledger-port.js";
+import { agentActor } from "./domain/claims.js";
+import type { Priority as TaskPriority, Task } from "./domain/task.js";
+import { formatTask, formatTaskWithHistory } from "./pi/shared/task-details.js";
 import { Priority } from "./schemas.js";
 
 /**
@@ -41,6 +44,7 @@ type NewTaskInput = Static<typeof NewTask>;
 
 type ToolResult = { content: Array<{ type: "text"; text: string }>; details: Record<string, unknown>; isError?: boolean };
 type ToolContext = Pick<ExtensionContext, "cwd" | "sessionManager">;
+type ToolLedger = Pick<LedgerPort, "readInventory" | "readDetails" | "claim" | "writeSteps">;
 
 function result(text: string, details: Record<string, unknown> = {}, isError = false): ToolResult {
 	return { content: [{ type: "text", text }], details, isError };
@@ -74,7 +78,7 @@ function taskLine(task: Task): string {
 	return `${task.id} [${task.priority}] ${task.status}: ${task.title}${tags}${claim}`;
 }
 
-export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
+export function registerTlTools(pi: ExtensionAPI, ledger: ToolLedger): void {
 	pi.registerTool({
 		name: "tl_find",
 		label: "tl:find",
@@ -124,11 +128,8 @@ export function registerTlTools(pi: ExtensionAPI, ledger: LedgerService): void {
 		parameters: Type.Object({ id: TaskId, history: Type.Optional(Type.Boolean({ description: "Include the event history" })) }),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
 			return guarded(async () => {
-				const { task, events } = await ledger.read(ctx.cwd, async (sdk) => ({
-					task: await sdk.readTask(params.id),
-					events: params.history ? await sdk.history(params.id) : [],
-				}));
-				const text = params.history ? `${formatTask(task)}\n\n${formatHistory(events)}` : formatTask(task);
+				const { task, events } = await ledger.readDetails(ctx.cwd, params.id, Boolean(params.history));
+				const text = params.history ? formatTaskWithHistory(task, events) : formatTask(task);
 				return result(text, { id: task.id, status: task.status });
 			});
 		},
@@ -261,7 +262,7 @@ function definedOnly<T extends Record<string, unknown>>(fields: T): { [K in keyo
 }
 
 /** Create one task, then link it; batch references (#N) resolve to IDs created earlier in this call. */
-async function createOne(ledger: LedgerService, cwd: string, actor: string, input: NewTaskInput, created: ReadonlyArray<string | undefined>) {
+async function createOne(ledger: Pick<LedgerPort, "writeSteps">, cwd: string, actor: string, input: NewTaskInput, created: ReadonlyArray<string | undefined>) {
 	const targets: string[] = [];
 	for (const ref of input.depends_on ?? []) {
 		const match = /^#(\d+)$/.exec(ref);

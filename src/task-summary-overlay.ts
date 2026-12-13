@@ -1,6 +1,6 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import { isMissingLedger, ledgerErrorMessage } from "./ledger-feedback.js";
-import type { LedgerService } from "./ledger-service.js";
+import { isMissingLedger, ledgerErrorMessage } from "./application/ledger-errors.js";
+import type { LedgerPort } from "./application/ledger-port.js";
 import { renderTaskLine, type RenderedLine, type TaskSummary } from "./tasks.js";
 import { truncateText } from "./text.js";
 
@@ -53,7 +53,7 @@ export class TaskLedgerOverlay {
 	/** Pi creates a new extension instance per session, so a disposed overlay stays disposed. */
 	private disposed = false;
 
-	constructor(private readonly ledger: LedgerService) {}
+	constructor(private readonly ledger: Pick<LedgerPort, "readSummary" | "ledgerDir" | "watch">) {}
 
 	/**
 	 * Update the stored UI context. Called on every refresh and toggle.

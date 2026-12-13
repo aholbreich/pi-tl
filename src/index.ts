@@ -2,7 +2,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerTlCommands } from "./commands.js";
 import { TaskLedgerOverlay } from "./task-summary-overlay.js";
 import { registerTlTools } from "./agent-tools.js";
-import { agentActor, LedgerService } from "./ledger-service.js";
+import { agentActor } from "./domain/claims.js";
+import { createLedgerPort } from "./infrastructure/create-ledger-port.js";
 import { buildTaskWorkflowPrompt } from "./prompts.js";
 
 /**
@@ -13,7 +14,7 @@ import { buildTaskWorkflowPrompt } from "./prompts.js";
  * commands, and UI changes.
  */
 export default function taskLedgerExtension(pi: ExtensionAPI): void {
-	const ledger = new LedgerService();
+	const ledger = createLedgerPort();
 	const overlay = new TaskLedgerOverlay(ledger);
 
 	// Update the footer/status line and live overlay when a session starts or reloads.
