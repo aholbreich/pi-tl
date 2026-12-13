@@ -1,8 +1,7 @@
 import { Given, When, Then, type DataTable } from "@cucumber/cucumber";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
-import { renderOverlayLines } from "../../src/task-summary-overlay.js";
-import { renderTaskLine } from "../../src/tasks.js";
+import { renderOverlayLines } from "../../src/pi/overlay/view.js";
 
 type Snapshot = Parameters<typeof renderOverlayLines>[0];
 interface ActionWorld {
@@ -27,9 +26,7 @@ Given("the action overlay contains these tasks:", function (this: ActionWorld, t
 });
 
 When("the action overlay is rendered", function (this: ActionWorld) {
-  this.actionOverlay.lines = renderOverlayLines(this.actionOverlay.snapshot, theme, 100, (section, task, width) =>
-    renderTaskLine(theme, { prefix: "├─ ", sectionIcon: section.icon, task, primaryColor: section.color, width }),
-  );
+  this.actionOverlay.lines = renderOverlayLines(this.actionOverlay.snapshot, theme, 100);
 });
 
 Then("the dim action legend is nested beneath {string}", function (this: ActionWorld, id: string) {

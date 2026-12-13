@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 
-function loadOverlay() { return loadTlModule("task-summary-overlay.ts"); }
+function loadOverlay() { return loadTlModule("pi/overlay/view.ts"); }
 
 const theme = {
 	fg: (_c, t) => t,
@@ -14,25 +14,39 @@ function task(id, title, priority = "medium", tags = []) {
 	return { id, title, status: "open", priority, tags };
 }
 
-/** Minimal task row renderer for tests — mirrors the private renderTaskLine. */
-function renderTaskRow(section, task, width) {
-	const { renderTaskLine } = loadTlModule("tasks.ts");
-	return renderTaskLine(theme, {
-		prefix: "├─ ",
-		prefixColor: "dim",
-		sectionIcon: section.icon,
-		task,
-		primaryColor: section.color,
-		width,
-	});
-}
-
 function render(snapshot, width = 80) {
 	const { renderOverlayLines } = loadOverlay();
-	return renderOverlayLines(snapshot, theme, width, renderTaskRow);
+	return renderOverlayLines(snapshot, theme, width);
 }
 
 const EMPTY = { ready: [], inProgress: [], blocked: [], pendingHuman: [], stale: [] };
+
+// ---------------------------------------------------------------------------
+// Status formatting
+// ---------------------------------------------------------------------------
+
+test("formats status counts in shortcut-first order", () => {
+	const { overlayStatus } = loadOverlay();
+	const markedTheme = { ...theme, fg: (color, text) => `<${color}>${text}</${color}>` };
+	const status = overlayStatus({
+		ready: [task("r1", "Ready")],
+		inProgress: [task("a1", "Active")],
+		blocked: [task("b1", "Blocked")],
+		pendingHuman: [task("p1", "Pending")],
+		stale: [task("s1", "Stale")],
+	}, markedTheme);
+	assert.equal(
+		status,
+		"<success>tl:</success> <accent>○1</accent> <success>◐1</success> <error>▲1</error> <warning>?1</warning> <warning>◇1</warning>",
+	);
+});
+
+test("formats empty and error statuses", () => {
+	const { overlayStatus } = loadOverlay();
+	const markedTheme = { ...theme, fg: (color, text) => `<${color}>${text}</${color}>` };
+	assert.equal(overlayStatus(EMPTY, markedTheme), "<dim>tl: 0r</dim>");
+	assert.equal(overlayStatus({ ...EMPTY, error: "broken" }, markedTheme), "<error>tl: !</error>");
+});
 
 // ---------------------------------------------------------------------------
 // Empty / error state
@@ -168,7 +182,7 @@ test("nested legend stays dim and truncates within narrow widths", () => {
 	const { renderOverlayLines } = loadOverlay();
 	const markedTheme = { ...theme, fg: (color, text) => `<${color}>${text}</${color}>` };
 	for (const width of [20, 30, 40, 80]) {
-		const lines = renderOverlayLines({ ...EMPTY, ready: [task("t1", "Review")] }, markedTheme, width, renderTaskRow);
+		const lines = renderOverlayLines({ ...EMPTY, ready: [task("t1", "Review")] }, markedTheme, width);
 		const legend = lines.at(-1);
 		assert.match(legend, /^<dim>     ↳ Alt:.*<\/dim>$/);
 		const text = legend.replace(/<\/?dim>/g, "");

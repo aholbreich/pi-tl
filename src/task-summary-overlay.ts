@@ -1,32 +1,11 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import { isMissingLedger, ledgerErrorMessage } from "./application/ledger-errors.js";
 import type { LedgerPort } from "./application/ledger-port.js";
-import { renderTaskLine, type RenderedLine, type TaskSummary } from "./tasks.js";
-import { truncateText } from "./text.js";
+import { overlayStatus, renderOverlayLines, type OverlaySnapshot } from "./pi/overlay/view.js";
 
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
-const MAX_OVERLAY_LINES = 12;
-const MAX_TASKS_PER_SECTION = 3;
-const READY_ACTION_LEGEND = "Alt: i implement · r refine · p plan";
 
 type TuiHandle = { requestRender(): void };
-type OverlayColor = "accent" | "success" | "warning" | "error" | "muted" | "dim";
-
-type OverlaySection = {
-	label: string;
-	icon: string;
-	color: OverlayColor;
-	tasks: TaskSummary[];
-};
-
-type OverlaySnapshot = {
-	ready: TaskSummary[];
-	inProgress: TaskSummary[];
-	blocked: TaskSummary[];
-	pendingHuman: TaskSummary[];
-	stale: TaskSummary[];
-	error?: string;
-};
 
 const EMPTY_SNAPSHOT: OverlaySnapshot = {
 	ready: [],
@@ -166,23 +145,7 @@ export class TaskLedgerOverlay {
 
 	private updateStatus(): void {
 		if (!this.uiCtx) return;
-		const label = "tl";
-		if (!this.hasVisibleContent()) {
-			this.uiCtx.setStatus("pi-tl", this.uiCtx.theme.fg("dim", `${label}: 0r`));
-			return;
-		}
-		if (this.snapshot.error) {
-			this.uiCtx.setStatus("pi-tl", this.uiCtx.theme.fg("error", `${label}: !`));
-			return;
-		}
-
-		const parts: string[] = [];
-		if (this.snapshot.ready.length > 0) parts.push(this.uiCtx.theme.fg("accent", `○${this.snapshot.ready.length}`));
-		if (this.snapshot.inProgress.length > 0) parts.push(this.uiCtx.theme.fg("success", `◐${this.snapshot.inProgress.length}`));
-		if (this.snapshot.blocked.length > 0) parts.push(this.uiCtx.theme.fg("error", `▲${this.snapshot.blocked.length}`));
-		if (this.snapshot.pendingHuman.length > 0) parts.push(this.uiCtx.theme.fg("warning", `?${this.snapshot.pendingHuman.length}`));
-		if (this.snapshot.stale.length > 0) parts.push(this.uiCtx.theme.fg("warning", `◇${this.snapshot.stale.length}`));
-		this.uiCtx.setStatus("pi-tl", [this.uiCtx.theme.fg("success", `${label}:`), ...parts].join(" "));
+		this.uiCtx.setStatus("pi-tl", overlayStatus(this.snapshot, this.uiCtx.theme));
 	}
 
 	private updateWidget(): void {
@@ -228,142 +191,7 @@ export class TaskLedgerOverlay {
 		);
 	}
 
-	/**
-	 * Render the passive overlay as an array of styled lines.
-	 *
-	 * Produces a header line with a section breakdown, then up to
-	 * MAX_OVERLAY_LINES of task rows per section (capped at
-	 * MAX_TASKS_PER_SECTION each), with overflow "N more …" indicators.
-	 * The final visible task/overflow branch uses └─ for visual closure;
-	 * the action legend is a subordinate line beneath its target task.
-	 *
-	 * @param theme  Pi theme for color styling
-	 * @param width  Available terminal width in characters
-	 */
 	private render(theme: Theme, width: number): string[] {
-		return renderOverlayLines(this.snapshot, theme, width, (section, task, w) =>
-			this.renderTaskLine(theme, w, section, task),
-		);
+		return renderOverlayLines(this.snapshot, theme, width);
 	}
-
-	/**
-	 * Format a single task row: "├─ <icon> <id> <priIcon> <title>".
-	 * The section icon + id + title use the section color; only the priority
-	 * icon gets its own distinct color (error/warning/dim). Truncates the
-	 * title to fit within the available width.
-	 */
-	private renderTaskLine(theme: Theme, width: number, section: OverlaySection, task: TaskSummary): RenderedLine[] {
-		return renderTaskLine(theme, {
-			prefix: "├─ ",
-			prefixColor: "dim",
-			sectionIcon: section.icon,
-			task,
-			primaryColor: section.color,
-			width,
-		});
-	}
-}
-
-/**
- * Standalone render function — testable without instantiating TaskLedgerOverlay.
- * Used by TaskLedgerOverlay.render() and by unit tests directly.
- */
-export function renderOverlayLines(
-	snapshot: OverlaySnapshot,
-	theme: Theme,
-	width: number,
-	renderTaskRow: (section: OverlaySection, task: TaskSummary, w: number) => RenderedLine[],
-): string[] {
-	if (snapshot.error) {
-		return [
-			fitStyled(theme, width, "error", "▲", `Task Ledger: ${snapshot.error}`),
-		];
-	}
-
-	const sections = overlaySections(snapshot).filter((section) => section.tasks.length > 0);
-	const total = sections.reduce((sum, section) => sum + section.tasks.length, 0);
-	if (total === 0) return [];
-
-	const summary = sections.map((section) => `${section.tasks.length} ${section.label.toLowerCase()}`).join(" · ");
-	const lines = [fitStyled(theme, width, "accent", "●", `Task Ledger  ${summary}`)];
-
-	const layout: OverlayLayout = { lines, legendIndex: undefined, lastBranchIndex: undefined };
-	for (const section of sections) {
-		appendSection(layout, theme, width, section, (task) => renderTaskRow(section, task, width));
-	}
-	finishConnectors(layout, theme, width);
-	return lines;
-}
-
-type OverlayLayout = {
-	lines: string[];
-	/** Line reserved for the Ready action legend. */
-	legendIndex: number | undefined;
-	/** Most recent line that starts a branch; it becomes the closing connector. */
-	lastBranchIndex: number | undefined;
-};
-
-function isFull(layout: OverlayLayout): boolean {
-	return layout.lines.length >= MAX_OVERLAY_LINES;
-}
-
-/** Add a section's first tasks and its "more" line, stopping when the overlay is full. */
-function appendSection(
-	layout: OverlayLayout,
-	theme: Theme,
-	width: number,
-	section: OverlaySection,
-	renderRows: (task: TaskSummary) => RenderedLine[],
-): void {
-	const visible = section.tasks.slice(0, MAX_TASKS_PER_SECTION);
-	for (const [index, task] of visible.entries()) {
-		if (isFull(layout)) return;
-		appendTask(layout, renderRows(task), section.label === "Ready" && index === 0);
-	}
-	const remaining = section.tasks.length - visible.length;
-	if (remaining > 0 && !isFull(layout)) {
-		layout.lastBranchIndex = layout.lines.length;
-		layout.lines.push(fitStyled(theme, width, "dim", "├─", `${remaining} more ${section.label.toLowerCase()}`));
-	}
-}
-
-function appendTask(layout: OverlayLayout, rows: RenderedLine[], withLegend: boolean): void {
-	if (rows.length === 0) return;
-	layout.lastBranchIndex = layout.lines.length;
-	const room = MAX_OVERLAY_LINES - layout.lines.length;
-	layout.lines.push(...rows.slice(0, room).map((row) => row.text));
-	// Reserve a subordinate line after the target's complete wrapped title.
-	// Its outer connector depends on whether another branch fits below it.
-	if (withLegend && !isFull(layout)) {
-		layout.legendIndex = layout.lines.length;
-		layout.lines.push("");
-	}
-}
-
-/** Close the last branch and fill in the reserved legend line. */
-function finishConnectors({ lines, legendIndex, lastBranchIndex }: OverlayLayout, theme: Theme, width: number): void {
-	if (lastBranchIndex !== undefined) {
-		lines[lastBranchIndex] = (lines[lastBranchIndex] ?? "").replace("├─", "└─");
-	}
-	if (legendIndex !== undefined) {
-		const continued = lastBranchIndex !== undefined && lastBranchIndex > legendIndex;
-		const prefix = continued ? "│    ↳ " : "     ↳ ";
-		lines[legendIndex] = theme.fg("dim", truncateText(prefix + READY_ACTION_LEGEND, width));
-	}
-}
-
-function overlaySections(snapshot: OverlaySnapshot): OverlaySection[] {
-	return [
-		{ label: "Active", icon: "◐", color: "success", tasks: snapshot.inProgress },
-		{ label: "Blocked", icon: "▲", color: "error", tasks: snapshot.blocked },
-		{ label: "Pending", icon: "?", color: "warning", tasks: snapshot.pendingHuman },
-		{ label: "Ready", icon: "○", color: "accent", tasks: snapshot.ready },
-		{ label: "Stale", icon: "◇", color: "warning", tasks: snapshot.stale },
-	];
-}
-
-function fitStyled(theme: Theme, width: number, color: OverlayColor, prefix: string, text: string): string {
-	const visiblePrefix = `${prefix} `;
-	const budget = Math.max(1, width - visiblePrefix.length);
-	return `${theme.fg("dim", prefix)} ${theme.fg(color, truncateText(text, budget))}`;
 }
