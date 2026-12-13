@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 
-const { detailLines } = loadTlModule("pi/board/details.ts");
+const { detailsLayout, ruleLine } = loadTlModule("pi/board/details.ts");
 const { formatTask } = loadTlModule("pi/shared/task-details.ts");
 
 function task(overrides = {}) {
@@ -12,15 +12,20 @@ function task(overrides = {}) {
 	};
 }
 
-function lines(overrides, width = 76, statuses = new Map()) {
-	return detailLines({ task: task(overrides), events: [], dependencyStatuses: statuses }, width)
-		.map((line) => line.map((segment) => segment.text).join(""));
+const text = (line) => line.map((segment) => segment.text).join("");
+
+function layout(overrides, width = 76, statuses = new Map(), events = [], showHistory = false) {
+	return detailsLayout({ task: task(overrides), events, dependencyStatuses: statuses }, width, showHistory);
 }
 
-/** Metadata lines: everything before the dotted rule that starts the body. */
+/** All lines as the board shows them: metadata, rule, question box, body. */
+function lines(overrides, width = 76, statuses = new Map()) {
+	const { metadata, question, body } = layout(overrides, width, statuses);
+	return [...metadata, ruleLine(width), ...question, ...body].map(text);
+}
+
 function metadata(overrides, width, statuses) {
-	const all = lines(overrides, width, statuses);
-	return all.slice(0, all.findIndex((line) => /^┄+$/.test(line)));
+	return layout(overrides, width, statuses).metadata.map(text);
 }
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -32,7 +37,7 @@ const busy = {
 };
 
 function factSegments(overrides) {
-	return detailLines({ task: task(overrides), events: [], dependencyStatuses: new Map() }, 76)[0];
+	return layout(overrides).metadata[0];
 }
 
 test("board details put the task facts on one line and leave out id and title", () => {
@@ -109,7 +114,34 @@ test("board details frame a pending question with its asker and the key that ans
 	assert.match(box[1], /^│ Ship on Friday\? +│$/);
 	assert.match(box[2], /^╰─+ a answer ─╯$/);
 	assert.ok(box.every((line) => line.length === 76));
-	assert.ok(all.indexOf(box[2]) < all.indexOf("## Description"));
+	assert.ok(all.indexOf(box[2]) < all.indexOf("Description"));
+});
+
+test("the rule between header and body carries the scroll position at its right end", () => {
+	assert.equal(text(ruleLine(20)), "┄".repeat(20));
+	assert.equal(text(ruleLine(18, "body 1-12/73")), "┄┄┄ body 1-12/73 ┄");
+	assert.deepEqual(ruleLine(18, "body 1-12/73").map((segment) => segment.color), ["borderMuted", "dim", "borderMuted"]);
+	assert.equal(text(ruleLine(8, "body 1-12/73")), "┄".repeat(8));
+});
+
+test("board details keep the question box in the header and the description in the body", () => {
+	const { metadata, question, body } = layout({ status: "pending_human", pending: { question: "Ship on Friday?", requester: "alice" } });
+	assert.equal(metadata.length, 1);
+	assert.match(text(question[0]), /^╭─ \? QUESTION/);
+	assert.equal(text(body[0]), "Description");
+	assert.equal(text(body[2]), "Tag it");
+});
+
+test("board details show the history at the end of the body only when asked", () => {
+	const events = [{ time: "2026-01-01T10:00:00Z", event: "created", actor: "alice" }];
+	assert.ok(!layout({}, 76, new Map(), events).body.map(text).some((line) => line.includes("History")));
+	const body = layout({}, 76, new Map(), events, true).body.map(text);
+	assert.deepEqual(body.slice(-3), ["History", "", "• 2026-01-01T10:00:00Z created by alice"]);
+});
+
+test("a plain message has no header", () => {
+	const { metadata, question, body } = detailsLayout("tl timed out", 76, false);
+	assert.deepEqual([metadata, question, body.map(text)], [[], [], ["tl timed out"]]);
 });
 
 test("tool output keeps the full tl show layout", () => {

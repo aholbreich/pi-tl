@@ -72,5 +72,5 @@ Feature: Managing tasks from the board
   Scenario: Task details on the board include the history
     Given the ready task "task-login" exists
     And "task-login" has a recorded "created" event
-    When the developer opens the details of "task-login" on the board
+    When the developer opens the details of "task-login" and shows the history on the board
     Then the details show the "created" event of "task-login"

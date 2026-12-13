@@ -28,20 +28,37 @@ Feature: Task details on the board
     Then the details show the question "Which SSO provider?" above the description
     And the details offer to answer the question
 
-  Scenario: Long details show their first 18 lines
+  Scenario: Long details show the first lines of the description
     Given a task ledger has the ready task "task-release" with a 40-step checklist
     And the developer has run "/tl-board"
     When the developer opens the details of task "task-release"
     Then the details show "Step 14 of the release checklist"
     And the details do not show "Step 15 of the release checklist"
-    And the details scroll indicator reads "Showing 1-18 of 48 lines"
+    And the details scroll indicator reads "body 1-16/42"
 
   Scenario: Scrolling down reveals the next line of long details
     Given a task ledger has the ready task "task-release" with a 40-step checklist
     And the developer has opened the details of task "task-release"
     When the developer scrolls the details down one line
     Then the details show "Step 15 of the release checklist"
-    And the details scroll indicator reads "Showing 2-19 of 48 lines"
+    And the details scroll indicator reads "body 2-17/42"
+
+  Scenario: The task facts stay visible while the description scrolls
+    Given a task ledger has the ready task "task-release" with a 40-step checklist
+    And the developer has opened the details of task "task-release"
+    When the developer scrolls the details down 5 lines
+    Then the details show "OPEN"
+    And the details do not show "Step 1 of the release checklist"
+    And the details show "Step 19 of the release checklist"
+    And the details scroll indicator reads "body 6-21/42"
+
+  Scenario: The pending question stays visible while the description scrolls
+    Given a task ledger has the task "task-login" with a 40-step checklist waiting for the answer to "Which SSO provider?"
+    And the developer has opened the details of task "task-login"
+    When the developer scrolls the details down 5 lines
+    Then the details show "Which SSO provider?"
+    And the details offer to answer the question
+    And the details do not show "Step 1 of the release checklist"
 
   Scenario: Short details need no scrolling
     Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"
@@ -49,6 +66,24 @@ Feature: Task details on the board
     When the developer opens the details of task "task-keys"
     Then the details show "Rotate the signing key"
     And the details show no scroll indicator
+
+  Scenario: The task history is hidden until asked for
+    Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"
+    And the history of task "task-keys" records "created"
+    And the developer has opened the details of task "task-keys"
+    Then the details show "h history"
+    And the details do not show "created"
+    When the developer toggles the task history
+    Then the details show "History"
+    And the details show "created"
+
+  Scenario: The task history can be hidden again
+    Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"
+    And the history of task "task-keys" records "created"
+    And the developer has opened the details of task "task-keys"
+    When the developer toggles the task history
+    And the developer toggles the task history
+    Then the details do not show "created"
 
   Scenario: Leaving the details returns to the task list
     Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"

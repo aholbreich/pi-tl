@@ -65,9 +65,10 @@ tasks, blocked, pending and expired claims. Press `a` to include done and cancel
 
 | Key | Action |
 | --- | --- |
-| `↑`/`↓` or `k`/`j` | Move through the list, or scroll the task details |
-| `Enter` or `d` | Open the task details, with notes and history |
+| `↑`/`↓` or `k`/`j` | Move through the list, or scroll the body of the task details (the header stays in place) |
+| `Enter` or `d` | Open the task details: a fixed header with the task facts above the scrolling notes |
 | `a` | Switch between the focused view and all tasks |
+| `h` | In details: show or hide the task history at the end of the body |
 | `i` / `r` / `v` / `p` | Ask the agent to implement, refine, review or plan the task (`i` claims it first) |
 | `e` | In details: answer a question, add a note, change priority, close, block, unblock or release |
 | `c` / `x` | In details: cancel the task, or remove a cancelled one. Both ask for confirmation and a reason |

@@ -7,7 +7,7 @@ const { BoardState } = loadTlModule("pi/board/state.ts");
 
 /** Visible details as plain text, one string per line. */
 function detailTexts(state) {
-	return state.visibleDetails().items.map((line) => line.map((segment) => segment.text).join(""));
+	return state.visibleDetails().body.items.map((line) => line.map((segment) => segment.text).join(""));
 }
 
 function openState(loadDetails) {
@@ -49,4 +49,54 @@ test("the details answer key only works for a task waiting for an answer", () =>
 		state.handleInput("a");
 	}
 	assert.deepEqual(chosen, [{ action: "answer", id: "task-a01" }]);
+});
+
+function taskDetails(steps, events = []) {
+	const task = {
+		id: "task-a01", title: "a", status: "open", priority: "high", tags: [], references: [],
+		body: `## Description\n\n${Array.from({ length: steps }, (_, i) => `Step ${i + 1}`).join("\n")}`,
+	};
+	return { task, events, dependencyStatuses: new Map() };
+}
+
+async function openTask(details) {
+	const state = openState(async () => details);
+	state.handleInput("d");
+	await setImmediate();
+	return state;
+}
+
+test("scrolling moves the body and keeps the header in place", async () => {
+	const state = await openTask(taskDetails(40));
+	const { metadata, body } = state.visibleDetails();
+	assert.equal(metadata.length, 1);
+	assert.equal(body.items.length, 16, "header, rule and body share the 18 detail lines");
+	for (let i = 0; i < 100; i++) state.handleInput("j");
+	const scrolled = state.visibleDetails();
+	assert.deepEqual(scrolled.metadata, metadata);
+	assert.equal(scrolled.body.offset, 42 - 16);
+	assert.equal(scrolled.body.total, 42);
+	assert.equal(scrolled.body.items.at(-1).map((segment) => segment.text).join(""), "Step 40");
+});
+
+test("the history is hidden until h shows it, and hidden again by a second h", async () => {
+	const events = [{ time: "2026-01-01T10:00:00Z", event: "created", actor: "alice" }];
+	const state = await openTask(taskDetails(3, events));
+	const shown = () => state.visibleDetails().body.items.map((line) => line.map((segment) => segment.text).join(""));
+	assert.ok(!shown().some((line) => line.includes("created")));
+	state.handleInput("h");
+	assert.ok(shown().some((line) => line.includes("created")));
+	state.handleInput("h");
+	assert.ok(!shown().some((line) => line.includes("created")));
+});
+
+test("hiding the history brings a scrolled-past body back into view", async () => {
+	const events = Array.from({ length: 30 }, (_, i) => ({ time: `2026-01-01T10:00:${String(i).padStart(2, "0")}Z`, event: "noted" }));
+	const state = await openTask(taskDetails(3, events));
+	state.handleInput("h");
+	for (let i = 0; i < 100; i++) state.handleInput("j");
+	state.handleInput("h");
+	assert.equal(state.visibleDetails().body.offset, 0);
+	state.handleInput("j");
+	assert.equal(state.visibleDetails().body.offset, 0);
 });

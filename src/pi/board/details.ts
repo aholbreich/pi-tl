@@ -3,6 +3,8 @@ import type { LedgerEvent, Task } from "../../domain/task.js";
 import { formatHistory } from "../shared/task-details.js";
 import { priorityIcon } from "../shared/task-row.js";
 import { wrapText } from "../shared/text.js";
+import { lineLength, type DetailLine, type DetailSegment } from "./detail-line.js";
+import { markdownLines } from "./markdown.js";
 
 /** Below this width the dependency and reference lines collapse into one count line. */
 const NARROW_DETAILS_WIDTH = 60;
@@ -18,11 +20,6 @@ const NEEDS_LABEL = "⇠ needs  ";
 const REFS_LABEL = "⧉ refs   ";
 /** Theme roles tags are coloured with; a tag always gets the same one. */
 const TAG_COLORS: readonly ThemeColor[] = ["syntaxType", "syntaxString", "syntaxFunction", "syntaxKeyword", "mdLink", "syntaxNumber"];
-
-/** A run of text in one style. `bg` and `bold` are optional extras on top of the colour. */
-type DetailSegment = { text: string; color: ThemeColor; bg?: ThemeBg; bold?: boolean };
-/** One display line of task details; its text never exceeds the width it was built for. */
-export type DetailLine = DetailSegment[];
 
 /** A task opened on the board, with the status of each task it depends on. */
 type BoardTaskDetails = {
@@ -45,29 +42,41 @@ const STATUS_STYLES: Record<string, StatusStyle> = {
 	cancelled: { icon: "✗", color: "dim" },
 };
 
+/** Task details as display lines: the fixed header (metadata, then the pending question) and the scrollable body. */
+export type DetailsLayout = { metadata: DetailLine[]; question: DetailLine[]; body: DetailLine[] };
+
 /**
  * Lay out task details for the board. The id and title are already in the
  * board's heading, so the metadata is reduced to a few one-line summaries;
- * only the pending question, description and history wrap.
+ * only the pending question, description and history wrap. A plain message
+ * has no header.
  */
-export function detailLines(content: DetailsContent, width: number, now = Date.now()): DetailLine[] {
-	if (typeof content === "string") return bodyLines(content, width);
+export function detailsLayout(content: DetailsContent, width: number, showHistory: boolean, now = Date.now()): DetailsLayout {
+	if (typeof content === "string") return { metadata: [], question: [], body: plainLines(content, width) };
 	const { task, events, dependencyStatuses } = content;
-	const body = `${task.body.replace(/^\r?\n/, "").trimEnd()}\n\n${formatHistory(events)}`;
+	const description = task.body.replace(/^\r?\n/, "").trimEnd();
+	const body = showHistory ? `${description}\n\n${formatHistory(events)}` : description;
+	return {
+		metadata: metadataLines(task, dependencyStatuses, width, now),
+		question: questionLines(task, width),
+		body: markdownLines(body, width),
+	};
+}
+
+/**
+ * The rule between the header and the body. A label, such as the scroll position, sits at its right end.
+ */
+export function ruleLine(width: number, label?: string): DetailLine {
+	const text = label ? ` ${label} ` : "";
+	if (!label || text.length + 2 > width) return [{ text: "┄".repeat(width), color: "borderMuted" }];
 	return [
-		...metadataLines(task, dependencyStatuses, width, now),
-		[{ text: "┄".repeat(width), color: "borderMuted" }],
-		...questionLines(task, width),
-		...bodyLines(body, width),
+		{ text: "┄".repeat(width - text.length - 1), color: "borderMuted" },
+		{ text, color: "dim" },
+		{ text: "┄", color: "borderMuted" },
 	];
 }
 
-/** Plain-text length of a line; used by tests and the view. */
-export function lineLength(line: DetailLine): number {
-	return line.reduce((sum, segment) => sum + segment.text.length, 0);
-}
-
-function bodyLines(text: string, width: number): DetailLine[] {
+function plainLines(text: string, width: number): DetailLine[] {
 	return text.split(/\r?\n/).flatMap((line) => line === "" ? [[]] : wrapText(line, width).map((chunk) => [{ text: chunk, color: "text" as const }]));
 }
 

@@ -195,8 +195,8 @@ When("the developer adds the note {string} to {string} on the board", async func
 	await editOnBoard(this, id, { choices: ["Add note"], reason: note });
 });
 
-When("the developer opens the details of {string} on the board", async function (this: ActionsWorld, id: string) {
-	const state = actions(this);
+async function openDetailsOnBoard(world: ActionsWorld, id: string, extraKeys = "") {
+	const state = actions(world);
 	(state.ctx.ui as unknown as { custom: (factory: BoardFactory) => Promise<undefined> }).custom = async (factory) => {
 		const board = factory({ requestRender() {} }, theme, {}, () => {});
 		board.handleInput("\r");
@@ -205,10 +205,20 @@ When("the developer opens the details of {string} on the board", async function 
 			if (!state.details.includes("Loading task details")) break;
 			await new Promise((resolve) => setTimeout(resolve, 5));
 		}
+		for (const key of extraKeys) board.handleInput(key);
+		state.details = board.render(100).join("\n");
 		return undefined;
 	};
 	await state.commands.get("tl-board")!.handler("", state.ctx);
 	assert.ok(state.details.includes(id));
+}
+
+When("the developer opens the details of {string} on the board", async function (this: ActionsWorld, id: string) {
+	await openDetailsOnBoard(this, id);
+});
+
+When("the developer opens the details of {string} and shows the history on the board", async function (this: ActionsWorld, id: string) {
+	await openDetailsOnBoard(this, id, "h");
 });
 
 When("the developer cancels {string} with the reason {string}", async function (this: ActionsWorld, id: string, reason: string) {

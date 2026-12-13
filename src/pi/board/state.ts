@@ -3,7 +3,8 @@ import { isClosedSection, type BoardSection, type SectionLabel } from "../../dom
 import { isArrowDown, isArrowUp, isEnter, isEscape } from "./input.js";
 import type { LifecycleAction, WorkflowAction } from "../../domain/actions.js";
 import type { TaskSummary } from "../../domain/task.js";
-import { detailLines, type DetailLine, type DetailsContent } from "./details.js";
+import type { DetailLine } from "./detail-line.js";
+import { detailsLayout, type DetailsContent, type DetailsLayout } from "./details.js";
 
 const MAX_VISIBLE_TASKS = 8;
 const MAX_VISIBLE_DETAIL_LINES = 18;
@@ -21,6 +22,9 @@ export type BoardEntry = {
 
 /** The visible part of a scrollable list; `offset` is the index of its first item. */
 export type ScrollWindow<T> = { items: T[]; offset: number; total: number };
+
+/** What the details view shows: a fixed header above the rule and the visible part of the scrollable body. */
+export type VisibleDetails = { metadata: DetailLine[]; question: DetailLine[]; body: ScrollWindow<DetailLine> };
 
 export type BoardCallbacks = {
 	requestRender: () => void;
@@ -50,6 +54,7 @@ export class BoardState {
 	private detailsContent: DetailsContent = "";
 	private detailsLoading = false;
 	private detailsOffset = 0;
+	private showHistory = false;
 
 	constructor(
 		readonly sections: BoardSection[],
@@ -89,8 +94,9 @@ export class BoardState {
 		return scrollWindow(this.entries(), this.listOffset, MAX_VISIBLE_TASKS);
 	}
 
-	visibleDetails(): ScrollWindow<DetailLine> {
-		return scrollWindow(this.detailLines(), this.detailsOffset, MAX_VISIBLE_DETAIL_LINES);
+	visibleDetails(): VisibleDetails {
+		const { metadata, question, body } = this.detailLayout();
+		return { metadata, question, body: scrollWindow(body, this.detailsOffset, bodyWindowSize(metadata, question)) };
 	}
 
 	resizeDetails(width: number): void {
@@ -120,6 +126,7 @@ export class BoardState {
 		else if (data === "x") this.finish("remove");
 		else if (data === "e") this.finish("edit");
 		else if (data === "a" && this.canAnswer) this.finish("answer");
+		else if (data === "h") this.toggleHistory();
 		else if (isArrowUp(data) || data === "k") this.scrollDetails(-1);
 		else if (isArrowDown(data) || data === "j") this.scrollDetails(1);
 		else return false;
@@ -139,8 +146,8 @@ export class BoardState {
 		return this.showAll ? this.allEntries : this.focusedEntries;
 	}
 
-	private detailLines(): DetailLine[] {
-		return detailLines(this.detailsContent, this.detailsWidth);
+	private detailLayout(): DetailsLayout {
+		return detailsLayout(this.detailsContent, this.detailsWidth, this.showHistory);
 	}
 
 	private toggleShowAll(): void {
@@ -159,9 +166,16 @@ export class BoardState {
 	}
 
 	private scrollDetails(delta: number): void {
-		const maxOffset = this.detailLines().length - MAX_VISIBLE_DETAIL_LINES;
+		const { metadata, question, body } = this.detailLayout();
+		const maxOffset = body.length - bodyWindowSize(metadata, question);
 		this.detailsOffset = clamp(this.detailsOffset + delta, maxOffset);
 		this.callbacks.requestRender();
+	}
+
+	private toggleHistory(): void {
+		this.showHistory = !this.showHistory;
+		// A shorter body may end above the current offset.
+		this.scrollDetails(0);
 	}
 
 	private async showDetails(): Promise<void> {
@@ -169,6 +183,7 @@ export class BoardState {
 		if (id === undefined) return;
 		this.detailsTaskId = id;
 		this.detailsOffset = 0;
+		this.showHistory = false;
 		this.detailsLoading = true;
 		this.detailsContent = "Loading task details…";
 		this.callbacks.requestRender();
@@ -192,6 +207,11 @@ export class BoardState {
 	private finish(action: BoardSelection["action"]): void {
 		if (this.selected) this.callbacks.done({ action, id: this.selected.id });
 	}
+}
+
+/** The header takes its lines from the details height, plus one for the rule; the body gets the rest. */
+function bodyWindowSize(metadata: readonly DetailLine[], question: readonly DetailLine[]): number {
+	return Math.max(1, MAX_VISIBLE_DETAIL_LINES - metadata.length - 1 - question.length);
 }
 
 /** Limit an index to 0..max; a negative max means there is nothing to move through. */

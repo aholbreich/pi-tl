@@ -1,9 +1,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { isClosedSection, type BoardSection } from "../../domain/sections.js";
-import type { BoardState } from "./state.js";
+import type { BoardState, ScrollWindow } from "./state.js";
 import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
 import { truncateText } from "../shared/text.js";
-import { lineLength, type DetailLine } from "./details.js";
+import { lineLength, type DetailLine } from "./detail-line.js";
+import { ruleLine } from "./details.js";
 
 /** Border and padding on both sides of a panel line: "│ " and " │". */
 export const PANEL_CHROME_WIDTH = 4;
@@ -115,7 +116,7 @@ function listLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 }
 
 function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
-	const { items, offset, total } = state.visibleDetails();
+	const { metadata, question, body } = state.visibleDetails();
 	const heading = state.selected
 		? renderTaskLine(theme, {
 				sectionIcon: sectionStyle(state.selected.section).icon,
@@ -125,14 +126,16 @@ function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 				selected: true,
 			})
 		: [];
-	const lines = [
+	return [
 		...heading.map((row) => panel.styled(row)),
-		...items.map((line) => panel.styled(detailLine(theme, line, state.isLoadingDetails))),
+		...[...metadata, ruleLine(panel.innerWidth, scrollIndicator(body)), ...question, ...body.items]
+			.map((line) => panel.styled(detailLine(theme, line, state.isLoadingDetails))),
 	];
-	if (total > items.length) {
-		lines.push(panel.text(`Showing ${offset + 1}-${offset + items.length} of ${total} lines`, "dim"));
-	}
-	return lines;
+}
+
+/** "body 1-12/73"; nothing when the whole body is visible. */
+function scrollIndicator({ items, offset, total }: ScrollWindow<DetailLine>): string | undefined {
+	return total > items.length ? `body ${offset + 1}-${offset + items.length}/${total}` : undefined;
 }
 
 function detailLine(theme: Theme, line: DetailLine, loading: boolean): RenderedLine {
@@ -154,8 +157,8 @@ function keyHints(state: BoardState): KeyHint[][] {
 			? [{ k: "a", d: "answer" }, { k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }]
 			: [{ k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }, { k: "i", d: "impl" }];
 		const second: KeyHint[] = state.canAnswer
-			? [{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }]
-			: [{ k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }];
+			? [{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }, { k: "h", d: "history" }]
+			: [{ k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }, { k: "h", d: "history" }];
 		return [
 			first,
 			second,

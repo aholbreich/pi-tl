@@ -211,7 +211,7 @@ test("long details are clipped with a position indicator", async () => {
 	const lines = renderLines(c);
 	assert.match(lines, /DETAIL-LINE-1/);
 	assert.doesNotMatch(lines, /DETAIL-LINE-40/);
-	assert.match(lines, /Showing 1-18 of 40 lines/);
+	assert.match(lines, /┄ body 1-17\/40 ┄/);
 });
 
 test("\"j\" scrolls long details down", async () => {
@@ -220,8 +220,8 @@ test("\"j\" scrolls long details down", async () => {
 	await setImmediate();
 	c.handleInput("j");
 	const lines = renderLines(c);
-	assert.match(lines, /DETAIL-LINE-19/);
-	assert.match(lines, /Showing 2-19 of 40 lines/);
+	assert.match(lines, /DETAIL-LINE-18/);
+	assert.match(lines, /┄ body 2-18\/40 ┄/);
 });
 
 test("arrow down scrolls long details down", async () => {
@@ -230,8 +230,8 @@ test("arrow down scrolls long details down", async () => {
 	await setImmediate();
 	c.handleInput("\x1b[B");
 	const lines = renderLines(c);
-	assert.match(lines, /DETAIL-LINE-19/);
-	assert.match(lines, /Showing 2-19 of 40 lines/);
+	assert.match(lines, /DETAIL-LINE-18/);
+	assert.match(lines, /┄ body 2-18\/40 ┄/);
 });
 
 test("\"k\" and arrow up scroll back toward the top", async () => {
@@ -241,9 +241,9 @@ test("\"k\" and arrow up scroll back toward the top", async () => {
 	c.handleInput("j");
 	c.handleInput("j");
 	c.handleInput("k");
-	assert.match(renderLines(c), /Showing 2-19 of 40 lines/);
+	assert.match(renderLines(c), /┄ body 2-18\/40 ┄/);
 	c.handleInput("\x1b[A");
-	assert.match(renderLines(c), /Showing 1-18 of 40 lines/);
+	assert.match(renderLines(c), /┄ body 1-17\/40 ┄/);
 });
 
 test("details scroll clamps at the last line", async () => {
@@ -253,7 +253,7 @@ test("details scroll clamps at the last line", async () => {
 	for (let i = 0; i < 100; i++) c.handleInput("j");
 	const lines = renderLines(c);
 	assert.match(lines, /DETAIL-LINE-40/);
-	assert.match(lines, /Showing 23-40 of 40 lines/);
+	assert.match(lines, /┄ body 24-40\/40 ┄/);
 });
 
 test("short details show no scroll indicator", async () => {
@@ -262,7 +262,7 @@ test("short details show no scroll indicator", async () => {
 	await setImmediate();
 	const lines = renderLines(c);
 	assert.match(lines, /short details/);
-	assert.doesNotMatch(lines, /Showing \d+-\d+ of \d+ lines/);
+	assert.doesNotMatch(lines, /body \d+-\d+\/\d+/);
 });
 
 test("long detail lines wrap to view width instead of truncating", async () => {
@@ -283,8 +283,8 @@ test("details scroll window counts wrapped lines", async () => {
 	c.handleInput("\r");
 	await setImmediate();
 	const lines = renderLines(c);
-	assert.match(lines, /Showing 1-18 of \d+ lines/);
-	assert.doesNotMatch(lines, /Showing 1-18 of 8 lines/);
+	assert.match(lines, /body 1-17\/\d+/);
+	assert.doesNotMatch(lines, /body 1-17\/8 /);
 });
 
 // ---------------------------------------------------------------------------

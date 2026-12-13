@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { sessionManager } from "../support/agent-fixture.js";
 import taskLedgerExtension from "../../src/index.js";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
+import { createLedgerFixture, recordFixtureEvent } from "../../tests/ledger-fixture.mjs";
 
 class BoardWorld extends World {
   closed = false;
@@ -109,6 +109,10 @@ async function registerInto(
 const BOARD_WIDTH = 80;
 const DESCRIPTION = "Tag the release and publish the package";
 
+function checklist(steps: number): string {
+  return Array.from({ length: steps }, (_, i) => `Step ${i + 1} of the release checklist`).join("\n");
+}
+
 function board(world: BoardWorld) {
   assert.ok(world.component, "expected the board to be open");
   return world.component;
@@ -181,9 +185,16 @@ Given("a task ledger has the task {string} waiting for the answer to {string}", 
   await registerInto(this, [{ id: taskId, title: "Sign in with SSO", status: "pending_human", question, description: DESCRIPTION }]);
 });
 
+Given("a task ledger has the task {string} with a {int}-step checklist waiting for the answer to {string}", async function (this: BoardWorld, taskId: string, steps: number, question: string) {
+  await registerInto(this, [{ id: taskId, title: "Sign in with SSO", status: "pending_human", question, description: checklist(steps) }]);
+});
+
+Given("the history of task {string} records {string}", function (this: BoardWorld, taskId: string, event: string) {
+  recordFixtureEvent(this.cwd, taskId, event);
+});
+
 Given("a task ledger has the ready task {string} with a {int}-step checklist", async function (this: BoardWorld, taskId: string, steps: number) {
-  const description = Array.from({ length: steps }, (_, i) => `Step ${i + 1} of the release checklist`).join("\n");
-  await registerInto(this, [{ id: taskId, title: "Publish the release", description }]);
+  await registerInto(this, [{ id: taskId, title: "Publish the release", description: checklist(steps) }]);
 });
 
 Given("a task ledger has the ready task {string} described as {string}", async function (this: BoardWorld, taskId: string, description: string) {
@@ -245,6 +256,14 @@ When("the developer scrolls the details down one line", function (this: BoardWor
   board(this).handleInput("j");
 });
 
+When("the developer scrolls the details down {int} lines", function (this: BoardWorld, lines: number) {
+  for (let i = 0; i < lines; i++) board(this).handleInput("j");
+});
+
+When("the developer toggles the task history", function (this: BoardWorld) {
+  board(this).handleInput("h");
+});
+
 When("the developer leaves the details", function (this: BoardWorld) {
   // "q" closes the board from the list, so it is the key that must not close it here.
   board(this).handleInput("q");
@@ -290,11 +309,11 @@ Then("the details do not show {string}", function (this: BoardWorld, text: strin
 });
 
 Then("the details scroll indicator reads {string}", function (this: BoardWorld, text: string) {
-  assert.match(rendered(this), new RegExp(`│ ${text} +│`));
+  assert.ok(rendered(this).includes(` ${text} ┄`), `expected the details rule to read "${text}"`);
 });
 
 Then("the details show no scroll indicator", function (this: BoardWorld) {
-  assert.doesNotMatch(rendered(this), /Showing \d+-\d+ of \d+ lines/);
+  assert.doesNotMatch(rendered(this), / body \d+-\d+\/\d+ ┄/);
 });
 
 Then("the details show at most {int} lines before the description", function (this: BoardWorld, limit: number) {
@@ -303,7 +322,7 @@ Then("the details show at most {int} lines before the description", function (th
   const descriptionAt = lines.findIndex((line) => line.includes(DESCRIPTION));
   assert.ok(descriptionAt > 0, "expected the description to be visible");
   // Rules only separate parts of the details; they carry no task facts.
-  const before = lines.slice(detailsStart, descriptionAt).filter((line) => /^│ +[^\s│┄]/.test(line) && !line.includes("## Description"));
+  const before = lines.slice(detailsStart, descriptionAt).filter((line) => /^│ +[^\s│┄]/.test(line) && !line.includes("Description"));
   assert.ok(before.length <= limit, `expected at most ${limit} lines before the description, got:\n${before.join("\n")}`);
 });
 
