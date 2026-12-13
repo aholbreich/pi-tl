@@ -4,7 +4,7 @@ import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
-import { TaskLedgerOverlay } from "../../src/task-summary-overlay.js";
+import { TaskLedgerOverlay } from "../../src/pi/overlay/controller.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
 /** Longer than the watcher's debounce, so a missing refresh is not just a late one. */

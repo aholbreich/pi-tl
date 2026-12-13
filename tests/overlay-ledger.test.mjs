@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "./ledger-fixture.mjs";
 import { loadTlModule } from "./helpers.mjs";
 
-const { TaskLedgerOverlay } = loadTlModule("task-summary-overlay.ts");
+const { TaskLedgerOverlay } = loadTlModule("pi/overlay/controller.ts");
 const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
 
 const theme = {

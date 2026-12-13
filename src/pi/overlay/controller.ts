@@ -1,7 +1,7 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import { isMissingLedger, ledgerErrorMessage } from "./application/ledger-errors.js";
-import type { LedgerPort } from "./application/ledger-port.js";
-import { overlayStatus, renderOverlayLines, type OverlaySnapshot } from "./pi/overlay/view.js";
+import { isMissingLedger, ledgerErrorMessage } from "../../application/ledger-errors.js";
+import type { LedgerPort } from "../../application/ledger-port.js";
+import { overlayStatus, renderOverlayLines, type OverlaySnapshot } from "./view.js";
 
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
 

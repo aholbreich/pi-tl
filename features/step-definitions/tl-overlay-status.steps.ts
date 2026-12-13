@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "../../tests/ledger-fixture.mjs";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
-import { TaskLedgerOverlay } from "../../src/task-summary-overlay.js";
+import { TaskLedgerOverlay } from "../../src/pi/overlay/controller.js";
 
 const theme = {
 	fg: (color: string, text: string) => `[${color}]${text}[/${color}]`,

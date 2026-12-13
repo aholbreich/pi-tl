@@ -44,7 +44,7 @@ export type RenderTaskLineOptions = {
 
 /**
  * Map a task priority string to a visual icon + color pair.
- * Shared by board.ts and task-summary-overlay.ts so both UIs show
+ * Shared by board.ts and pi/overlay/view.ts so both UIs show
  * the same priority indicator shape with color conveying priority.
  * @testonly
  */
