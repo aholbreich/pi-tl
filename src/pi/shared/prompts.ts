@@ -1,5 +1,4 @@
-/** What the user can ask the agent to do with a task. */
-export type WorkflowAction = "implement" | "refine" | "review" | "plan";
+import type { WorkflowAction } from "../../domain/actions.js";
 
 /** `claimed`: Pi already claimed the task for this session before sending the request. */
 export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction, options: { claimed?: boolean } = {}): string {

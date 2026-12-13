@@ -1,4 +1,7 @@
-# Proposed architecture for pi-tl
+# Architecture of pi-tl
+
+**Status:** approved (task-hl0) and implemented by task-n80, task-qez, task-hnr and task-w3m. `.dependency-cruiser.cjs` enforces the folder rule. One deviation: board navigation state (`pi/board/state.ts`) still decodes terminal keys, so it lives in `pi/board/` rather than `domain/`; only the shared action vocabulary (`domain/actions.ts`) moved to the domain.
+
 
 **Decision requested (task-hl0):** approve the four folders below and retain `src/index.ts` as the composition root. This is a proposal against `b93348f`, not a description of a completed migration. No source moves before approval. The goal is to change the ledger backend, Pi UI or task rules independently without changing user-visible behavior.
 

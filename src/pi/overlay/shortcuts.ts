@@ -3,7 +3,8 @@ type KeyId = Parameters<ExtensionAPI["registerShortcut"]>[0];
 import type { LedgerPort } from "../../application/ledger-port.js";
 import { claimThenPrompt } from "../../application/use-cases/claim-then-prompt.js";
 import { agentActor } from "../../domain/claims.js";
-import { buildTaskWorkflowPrompt, type WorkflowAction } from "../../prompts.js";
+import type { WorkflowAction } from "../../domain/actions.js";
+import { buildTaskWorkflowPrompt } from "../shared/prompts.js";
 import type { TaskLedgerOverlay } from "./controller.js";
 
 type ShortcutDeps = { pi: ExtensionAPI; ledger: Pick<LedgerPort, "claim">; overlay: TaskLedgerOverlay };

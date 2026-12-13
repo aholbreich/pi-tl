@@ -1,11 +1,11 @@
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { buildTlClaim } from "./pi/tools/tl-claim.js";
-import { buildTlCreate } from "./pi/tools/tl-create.js";
-import { buildTlFind } from "./pi/tools/tl-find.js";
-import { buildTlRefine } from "./pi/tools/tl-refine.js";
-import { buildTlTask } from "./pi/tools/tl-task.js";
-import { buildTlUpdate } from "./pi/tools/tl-update.js";
-import type { ToolLedger } from "./pi/tools/tool-context.js";
+import { buildTlClaim } from "./tl-claim.js";
+import { buildTlCreate } from "./tl-create.js";
+import { buildTlFind } from "./tl-find.js";
+import { buildTlRefine } from "./tl-refine.js";
+import { buildTlTask } from "./tl-task.js";
+import { buildTlUpdate } from "./tl-update.js";
+import type { ToolLedger } from "./tool-context.js";
 
 /**
  * Agent tools for the task ledger (approved design: docs/agent-tool-surface.md).

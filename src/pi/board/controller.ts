@@ -1,10 +1,10 @@
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { groupIntoSections, type BoardSection } from "./domain/sections.js";
-import { boardEntries, BoardState, type BoardSelection } from "./board-state.js";
-import { PANEL_CHROME_WIDTH, renderBoard } from "./board-view.js";
-import { ledgerErrorMessage } from "./application/ledger-errors.js";
-import type { LedgerPort } from "./application/ledger-port.js";
-import { formatTaskWithHistory } from "./pi/shared/task-details.js";
+import { groupIntoSections, type BoardSection } from "../../domain/sections.js";
+import { boardEntries, BoardState, type BoardSelection } from "./state.js";
+import { PANEL_CHROME_WIDTH, renderBoard } from "./view.js";
+import { ledgerErrorMessage } from "../../application/ledger-errors.js";
+import type { LedgerPort } from "../../application/ledger-port.js";
+import { formatTaskWithHistory } from "../shared/task-details.js";
 
 const BOARD_OVERLAY_WIDTH = 80;
 

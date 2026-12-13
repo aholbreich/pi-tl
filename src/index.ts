@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { registerTlCommands } from "./commands.js";
+import { registerTlCommands } from "./pi/commands/register.js";
 import { TaskLedgerOverlay } from "./pi/overlay/controller.js";
-import { registerTlTools } from "./agent-tools.js";
+import { registerTlTools } from "./pi/tools/register.js";
 import { createLedgerPort } from "./infrastructure/create-ledger-port.js";
 import { registerOverlayShortcuts } from "./pi/overlay/shortcuts.js";
 

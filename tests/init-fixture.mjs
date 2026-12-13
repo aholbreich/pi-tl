@@ -38,7 +38,7 @@ export function createInitFixture(options = {}) {
 		},
 	};
 	const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
-	loadTlModule("commands.ts").registerTlCommands(pi, createLedgerPort(), async () => { refreshCount++; });
+	loadTlModule("pi/commands/register.ts").registerTlCommands(pi, createLedgerPort(), async () => { refreshCount++; });
 	return {
 		execCalls, notifications, confirmations, ctx, cwd,
 		run: (confirm) => {

@@ -13,7 +13,7 @@ async function openBoard(t, tasks, options = {}) {
 
 	let component;
 	const notifications = [];
-	const { openTaskLedgerBoard } = loadTlModule("board.ts");
+	const { openTaskLedgerBoard } = loadTlModule("pi/board/controller.ts");
 	const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
 	await openTaskLedgerBoard(createLedgerPort(), {
 		cwd: fixture.cwd,

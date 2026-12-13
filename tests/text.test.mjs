@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 
-const { truncateText, wrapText } = loadTlModule("text.ts");
+const { truncateText, wrapText } = loadTlModule("pi/shared/text.ts");
 
 test("truncateText keeps fitting text and marks shortened text", () => {
 	assert.equal(truncateText("Deploy", 6), "Deploy");

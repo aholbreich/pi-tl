@@ -1,7 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { SectionLabel } from "../../domain/sections.js";
 import type { TaskSummary } from "../../domain/task.js";
-import { truncateText } from "../../text.js";
+import { truncateText } from "../shared/text.js";
 import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
 
 const MAX_OVERLAY_LINES = 12;

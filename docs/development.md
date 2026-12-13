@@ -54,10 +54,10 @@ Run `npm run arch` locally. It scans `src/` without running Pi and fails `npm ru
 `.dependency-cruiser.cjs` defines rules as `from` (importer) and `to` (imported module) pairs:
 
 - Extension modules must not form import cycles, even through intermediate files.
-- Pure helpers (`board-state.ts`, `keys.ts`, `prompts.ts`, `text.ts`) may import one another and `src/domain/`, but not the UI, Pi, or Node. Domain modules may import only other domain modules. Section styles and task rows shared by the board and overlay live in `src/pi/shared/task-row.ts`.
-- Only `src/infrastructure/sdk-adapter.ts` imports the ledger SDK. The extension entry point wires one ledger port per Pi session. Consumers depend on application contracts and domain types, not on the SDK, filesystem or concrete adapter.
-- Ledger access (`ledger-*.ts`) must not import UI modules.
-- `board-view.ts` only renders: `board.ts` loads the data and `board-state.ts` handles keys, selection and scrolling.
+- Every module except the entry point `src/index.ts` lives in a layer folder: `domain/`, `application/`, `pi/` or `infrastructure/` (see [architecture](architecture.md)).
+- Imports point inward. `domain/` imports only `domain/`. `application/` imports only `application/` and `domain/`. `pi/` and `infrastructure/` may import `application/` and `domain/` but not each other; only `src/index.ts` wires them together. Type-only imports count.
+- Only `src/infrastructure/sdk-adapter.ts` imports the ledger SDK, and only `infrastructure/` uses Node built-ins such as `node:fs` and `node:path`. Infrastructure imports no Pi or TypeBox packages.
+- `pi/board/view.ts` only renders: `pi/board/controller.ts` loads the data and `pi/board/state.ts` handles keys, selection and scrolling. Section styles and task rows shared by the board and overlay live in `pi/shared/task-row.ts`.
 - Extension code must not import Node’s `child_process`: the extension runs no processes. This checks imports, not method calls: it cannot detect someone calling `pi.exec()`; the tests fail on any `pi.exec` call instead.
 - Imports must resolve. The configuration reads `tsconfig.json`, maps `.js` specifiers back to `.ts` sources, and includes type-only imports. External dependencies are resolved but their internals are not traversed.
 

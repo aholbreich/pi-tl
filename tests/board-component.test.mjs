@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { loadTlModule } from "./helpers.mjs";
 
-function loadBoard() { return loadTlModule("board.ts"); }
+function loadBoard() { return loadTlModule("pi/board/controller.ts"); }
 
 // ---------------------------------------------------------------------------
 // Helpers

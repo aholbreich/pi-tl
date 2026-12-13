@@ -1,7 +1,7 @@
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { openTaskLedgerBoard, type TaskLedgerBoardComponent } from "../../src/board.js";
+import { openTaskLedgerBoard, type TaskLedgerBoardComponent } from "../../src/pi/board/controller.js";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 

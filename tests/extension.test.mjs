@@ -698,7 +698,7 @@ test("unsupported ledgers stop triage and task creation with the same recovery g
 });
 
 test("agent prompts guide the agent to the ledger tools, not CLI commands", () => {
-	const prompts = loadTlModule("prompts.ts");
+	const prompts = loadTlModule("pi/shared/prompts.ts");
 	const texts = [
 		...["implement", "refine", "review", "plan"].map((action) => prompts.buildTaskWorkflowPrompt("task-a1b", action)),
 		prompts.buildTaskWorkflowPrompt("task-a1b", "implement", { claimed: true }),

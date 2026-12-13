@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { BoardState } from "../../src/board-state.js";
-import { renderBoard } from "../../src/board-view.js";
+import { BoardState } from "../../src/pi/board/state.js";
+import { renderBoard } from "../../src/pi/board/view.js";
 import { groupIntoSections } from "../../src/domain/sections.js";
 import { renderOverlayLines } from "../../src/pi/overlay/view.js";
 

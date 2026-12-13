@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { LedgerPort } from "../../application/ledger-port.js";
 import { cancellationEligibility, cancelTask, removalEligibility, removeTask } from "../../application/use-cases/task-lifecycle.js";
-import type { LifecycleAction } from "../../board-state.js";
+import type { LifecycleAction } from "../../domain/actions.js";
 import { notifier, heldMessage } from "./workflow.js";
 
 const LIFECYCLE_ACTIONS = {

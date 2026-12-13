@@ -1,14 +1,11 @@
-import { isClosedSection, type BoardSection, type SectionLabel } from "./domain/sections.js";
-import { isArrowDown, isArrowUp, isEnter, isEscape } from "./keys.js";
-import type { WorkflowAction } from "./prompts.js";
-import type { TaskSummary } from "./domain/task.js";
-import { wrapText } from "./text.js";
+import { isClosedSection, type BoardSection, type SectionLabel } from "../../domain/sections.js";
+import { isArrowDown, isArrowUp, isEnter, isEscape } from "./input.js";
+import type { LifecycleAction, WorkflowAction } from "../../domain/actions.js";
+import type { TaskSummary } from "../../domain/task.js";
+import { wrapText } from "../shared/text.js";
 
 const MAX_VISIBLE_TASKS = 8;
 const MAX_VISIBLE_DETAIL_LINES = 18;
-
-/** Changes the developer makes to the selected task; handled outside the board, which then reopens. */
-export type LifecycleAction = "cancel" | "remove" | "edit";
 
 export type BoardSelection = {
 	action: WorkflowAction | LifecycleAction;

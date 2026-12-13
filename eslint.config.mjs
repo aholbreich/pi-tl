@@ -16,6 +16,6 @@ export default defineConfig([{
 	},
 }, {
 	// Terminal key sequences are made of control characters.
-	files: ["src/keys.ts"],
+	files: ["src/pi/board/input.ts"],
 	rules: { "sonarjs/no-control-regex": "off" },
 }]);

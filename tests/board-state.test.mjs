@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { loadTlModule } from "./helpers.mjs";
 
-const { BoardState } = loadTlModule("board-state.ts");
+const { BoardState } = loadTlModule("pi/board/state.ts");
 
 function openState(loadDetails) {
 	const tasks = ["task-a01", "task-b02"].map((id) => ({ id, title: id, status: "open" }));

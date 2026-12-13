@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 
-function loadKeys() { return loadTlModule("keys.ts"); }
+function loadKeys() { return loadTlModule("pi/board/input.ts"); }
 
 // ---------------------------------------------------------------------------
 // Byte constants

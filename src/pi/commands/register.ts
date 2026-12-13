@@ -1,9 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { boardCommand } from "./pi/commands/board.js";
-import { captureCommand } from "./pi/commands/capture.js";
-import { initCommand } from "./pi/commands/init.js";
-import { triageCommand } from "./pi/commands/triage.js";
-import type { CommandDeps, CommandLedger, SlashCommand } from "./pi/commands/types.js";
+import { boardCommand } from "./board.js";
+import { captureCommand } from "./capture.js";
+import { initCommand } from "./init.js";
+import { triageCommand } from "./triage.js";
+import type { CommandDeps, CommandLedger, SlashCommand } from "./types.js";
 
 const COMMANDS: readonly SlashCommand[] = [
 	captureCommand,

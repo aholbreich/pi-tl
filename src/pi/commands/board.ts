@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { openTaskLedgerBoard } from "../../board.js";
+import { openTaskLedgerBoard } from "../board/controller.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
 import { claimThenPrompt } from "../../application/use-cases/claim-then-prompt.js";
 import { agentActor } from "../../domain/claims.js";

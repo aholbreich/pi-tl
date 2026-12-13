@@ -1,8 +1,8 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { BoardSection } from "./domain/sections.js";
-import type { BoardState } from "./board-state.js";
-import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "./pi/shared/task-row.js";
-import { truncateText } from "./text.js";
+import type { BoardSection } from "../../domain/sections.js";
+import type { BoardState } from "./state.js";
+import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
+import { truncateText } from "../shared/text.js";
 
 /** Border and padding on both sides of a panel line: "│ " and " │". */
 export const PANEL_CHROME_WIDTH = 4;

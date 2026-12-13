@@ -1,6 +1,6 @@
 import type { SectionLabel } from "../../domain/sections.js";
 import type { TaskSummary } from "../../domain/task.js";
-import { wrapText } from "../../text.js";
+import { wrapText } from "./text.js";
 
 /** Split a long word rather than leave more than this many columns empty. */
 const TITLE_BREAK_LOOKBACK = 20;
