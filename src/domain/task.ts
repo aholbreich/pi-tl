@@ -7,7 +7,12 @@ export type TaskSummary = {
 };
 
 export type Priority = "low" | "medium" | "high";
-type TaskStatus = "open" | "in_progress" | "blocked" | "pending_human" | "done" | "cancelled";
+export type TaskStatus = "open" | "in_progress" | "blocked" | "pending_human" | "done" | "cancelled";
+
+/** Statuses in which a task is still being worked on or can be picked up again. */
+export const ACTIVE_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set(["open", "in_progress"]);
+/** Statuses that end the task's lifecycle. */
+export const FINAL_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set(["done", "cancelled"]);
 
 /** Task data used by the extension, independent of its storage format. */
 export interface Task {

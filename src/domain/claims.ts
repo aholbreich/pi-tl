@@ -14,3 +14,14 @@ export function activeClaimHolder(task: Task, now: number): string | undefined {
 	if (!actor || task.status !== "in_progress") return undefined;
 	return expiresAt && Date.parse(expiresAt) <= now ? undefined : actor;
 }
+
+/**
+ * Actor allowed to make claim-guarded changes for this task, and the holder
+ * when someone else does. No claim means the developer (human) may act.
+ */
+export function guardedActor(task: Task, sessionId: string, now: number): { actor?: string; holder?: string } {
+	const holder = activeClaimHolder(task, now);
+	if (!holder) return { actor: HUMAN_ACTOR };
+	if (holder === agentActor(sessionId)) return { actor: holder, holder };
+	return { holder };
+}
