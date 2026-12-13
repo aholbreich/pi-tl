@@ -12,7 +12,7 @@ function loadExtension() {
 	return jiti("../src/index.ts").default;
 }
 
-function loadTlTasks() { return loadTlModule("tasks.ts"); }
+function loadTlTasks() { return loadTlModule("pi/shared/task-row.ts"); }
 
 function registerExtension(overrides = {}) {
 	const tools = new Map();

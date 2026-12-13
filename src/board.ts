@@ -1,5 +1,5 @@
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { groupIntoSections, type BoardSection } from "./board-sections.js";
+import { groupIntoSections, type BoardSection } from "./domain/sections.js";
 import { boardEntries, BoardState, type BoardSelection } from "./board-state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./board-view.js";
 import { ledgerErrorMessage } from "./application/ledger-errors.js";

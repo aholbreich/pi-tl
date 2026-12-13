@@ -159,7 +159,7 @@ Run `npm run arch` locally. It scans `src/` without running Pi and fails `npm ru
 `.dependency-cruiser.cjs` defines rules as `from` (importer) and `to` (imported module) pairs:
 
 - Extension modules must not form import cycles, even through intermediate files.
-- Pure logic (`board-sections.ts`, `board-state.ts`, `keys.ts`, `prompts.ts`, `tasks.ts`, `text.ts`) may import one another, but not UI, Pi, Node, or other modules. Add new pure modules to the `PURE` pattern.
+- Pure helpers (`board-state.ts`, `keys.ts`, `prompts.ts`, `text.ts`) may import one another and `src/domain/`, but not the UI, Pi, or Node. Domain modules may import only other domain modules. Section styles and task rows shared by the board and overlay live in `src/pi/shared/task-row.ts`.
 - Only `src/infrastructure/sdk-adapter.ts` imports the ledger SDK. The extension entry point wires one ledger port per Pi session. Consumers depend on application contracts and domain types, not on the SDK, filesystem or concrete adapter.
 - Ledger access (`ledger-*.ts`) must not import UI modules.
 - `board-view.ts` only renders: `board.ts` loads the data and `board-state.ts` handles keys, selection and scrolling.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 
-function loadTasks() { return loadTlModule("tasks.ts"); }
+function loadTasks() { return loadTlModule("pi/shared/task-row.ts"); }
 
 // ---------------------------------------------------------------------------
 // Theme mocks

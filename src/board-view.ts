@@ -1,7 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { sectionColor, type BoardSection } from "./board-sections.js";
+import type { BoardSection } from "./domain/sections.js";
 import type { BoardState } from "./board-state.js";
-import { renderTaskLine, type RenderedLine, type TaskVisualColor } from "./tasks.js";
+import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "./pi/shared/task-row.js";
 import { truncateText } from "./text.js";
 
 /** Border and padding on both sides of a panel line: "│ " and " │". */
@@ -89,9 +89,9 @@ function listLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 		return renderTaskLine(theme, {
 			prefix: isSelected ? "▸ " : "· ",
 			prefixColor: isSelected ? "accent" : "dim",
-			sectionIcon: entry.icon,
+			sectionIcon: sectionStyle(entry.section).icon,
 			task: entry.task,
-			primaryColor: isSelected ? "accent" : sectionColor(entry.section),
+			primaryColor: isSelected ? "accent" : sectionStyle(entry.section).color,
 			width: panel.innerWidth,
 			selected: isSelected,
 		}).map((row) => panel.styled(row));
@@ -107,7 +107,7 @@ function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 	const bodyColor = state.isLoadingDetails ? "warning" : "text";
 	const heading = state.selected
 		? renderTaskLine(theme, {
-				sectionIcon: state.selected.icon,
+				sectionIcon: sectionStyle(state.selected.section).icon,
 				task: state.selected.task,
 				primaryColor: "accent",
 				width: panel.innerWidth,
@@ -162,8 +162,8 @@ function summaryLine(panel: Panel, theme: Theme, sections: BoardSection[]): stri
 	if (sections.length === 0) return panel.text("No visible tasks", "dim");
 
 	const segments = sections.map((section): Segment => ({
-		text: `${section.icon} ${section.label} ${section.tasks.filter((task) => typeof task.id === "string").length}`,
-		color: sectionColor(section.label),
+		text: `${sectionStyle(section.label).icon} ${section.label} ${section.tasks.filter((task) => typeof task.id === "string").length}`,
+		color: sectionStyle(section.label).color,
 	}));
 	if (segmentsLength(segments) <= panel.innerWidth) return panel.styled(joinSegments(theme, segments));
 

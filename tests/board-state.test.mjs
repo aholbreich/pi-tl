@@ -7,7 +7,7 @@ const { BoardState } = loadTlModule("board-state.ts");
 
 function openState(loadDetails) {
 	const tasks = ["task-a01", "task-b02"].map((id) => ({ id, title: id, status: "open" }));
-	return new BoardState([{ label: "Ready", icon: "○", tasks }], 76, { requestRender() {}, loadDetails, done() {} });
+	return new BoardState([{ label: "Ready", tasks }], 76, { requestRender() {}, loadDetails, done() {} });
 }
 
 test("a late failure for one task does not replace the details of another", async () => {

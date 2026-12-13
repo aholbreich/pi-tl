@@ -1,5 +1,5 @@
 // Plain logic: no Pi, Node, tl or rendering. Type-only imports count as well.
-const PURE = '^src/(board-sections|board-state|keys|prompts|tasks|text)\\.ts$';
+const PURE = '^src/(board-state|keys|prompts|text)\\.ts$';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -12,7 +12,7 @@ module.exports = {
     {
       name: 'pure-helpers-stay-independent', severity: 'error',
       from: { path: PURE },
-      to: { pathNot: PURE },
+      to: { pathNot: [PURE, '^src/domain/'] },
     },
     {
       name: 'domain-is-independent', severity: 'error',

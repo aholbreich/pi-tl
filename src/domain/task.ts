@@ -1,3 +1,11 @@
+export type TaskSummary = {
+	id?: unknown;
+	title?: unknown;
+	status?: unknown;
+	priority?: unknown;
+	tags?: unknown;
+};
+
 export type Priority = "low" | "medium" | "high";
 type TaskStatus = "open" | "in_progress" | "blocked" | "pending_human" | "done" | "cancelled";
 

@@ -1,15 +1,25 @@
-import { wrapText } from "./text.js";
+import type { SectionLabel } from "../../domain/sections.js";
+import type { TaskSummary } from "../../domain/task.js";
+import { wrapText } from "../../text.js";
 
 /** Split a long word rather than leave more than this many columns empty. */
 const TITLE_BREAK_LOOKBACK = 20;
 
-export type TaskSummary = {
-	id?: unknown;
-	title?: unknown;
-	status?: unknown;
-	priority?: unknown;
-	tags?: unknown;
-};
+const SECTION_STYLES = {
+	"In progress": { icon: "◐", color: "success" },
+	Ready: { icon: "○", color: "accent" },
+	Waiting: { icon: "◌", color: "warning" },
+	Blocked: { icon: "▲", color: "error" },
+	"Pending human": { icon: "?", color: "warning" },
+	"Stale claims": { icon: "◇", color: "warning" },
+	Other: { icon: "·", color: "muted" },
+	Done: { icon: "✓", color: "dim" },
+	Cancelled: { icon: "✗", color: "dim" },
+} satisfies Record<SectionLabel, { icon: string; color: TaskVisualColor }>;
+
+export function sectionStyle(label: SectionLabel) {
+	return SECTION_STYLES[label];
+}
 
 export type TaskVisualColor = "accent" | "borderMuted" | "dim" | "error" | "muted" | "success" | "text" | "warning";
 

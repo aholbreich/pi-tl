@@ -1,7 +1,7 @@
-import { isClosedSection, type BoardSection } from "./board-sections.js";
+import { isClosedSection, type BoardSection, type SectionLabel } from "./domain/sections.js";
 import { isArrowDown, isArrowUp, isEnter, isEscape } from "./keys.js";
 import type { WorkflowAction } from "./prompts.js";
-import type { TaskSummary } from "./tasks.js";
+import type { TaskSummary } from "./domain/task.js";
 import { wrapText } from "./text.js";
 
 const MAX_VISIBLE_TASKS = 8;
@@ -16,8 +16,7 @@ export type BoardSelection = {
 };
 
 export type BoardEntry = {
-	section: string;
-	icon: string;
+	section: SectionLabel;
 	id: string;
 	task: TaskSummary;
 };
@@ -36,8 +35,8 @@ const WORKFLOW_KEYS: ReadonlyMap<string, WorkflowAction> = new Map([
 ]);
 
 export function boardEntries(sections: BoardSection[]): BoardEntry[] {
-	return sections.flatMap(({ label, icon, tasks }) =>
-		tasks.flatMap((task) => typeof task.id === "string" && task.id ? [{ section: label, icon, id: task.id, task }] : []),
+	return sections.flatMap(({ label, tasks }) =>
+		tasks.flatMap((task) => typeof task.id === "string" && task.id ? [{ section: label, id: task.id, task }] : []),
 	);
 }
 
