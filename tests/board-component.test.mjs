@@ -570,7 +570,7 @@ test("overflowing summary keeps Done and Cancelled and elides the middle", () =>
 			section("Cancelled", "✗", ["t9"]),
 		],
 	});
-	const summary = c.render(80)[1];
+	const summary = c.render(80)[2];
 	assert.match(summary, /…/);
 	assert.match(summary, /✓ Done 1/);
 	assert.match(summary, /✗ Cancelled 1/);

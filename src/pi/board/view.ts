@@ -20,6 +20,7 @@ export function renderBoard(state: BoardState, theme: Theme, width: number): str
 	const title = state.selected ? `Task Ledger Board - ${state.selected.id}` : "Task Ledger Board";
 	return [
 		panel.borderTop(title),
+		panel.empty(),
 		summaryLine(panel, theme, state.sections),
 		panel.separator(),
 		...(state.isShowingDetails ? detailsLines(panel, theme, state) : listLines(panel, theme, state)),
