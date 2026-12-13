@@ -1,5 +1,5 @@
 import { initLedger } from "@aholbreich/tl-sdk";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -59,6 +59,11 @@ async function initializeLedger(cwd, tasks = []) {
 		writeFileSync(join(cwd, ".tl", "tasks", `${task.id}.md`), taskDocument(task));
 	}
 	return cwd;
+}
+
+export function recordFixtureEvent(root, id, event) {
+	const record = { time: CREATED_AT, event, task_id: id, actor: "test-suite" };
+	appendFileSync(join(root, ".tl", "events.jsonl"), `${JSON.stringify(record)}\n`);
 }
 
 export async function createLedgerFixture(tasks = [], options = {}) {

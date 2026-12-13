@@ -6,12 +6,12 @@ export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction, opti
 		const claim = options.claimed
 			? `Pi already claimed ${id} for this session; tl_claim ${id} renews the lease if the work takes long.`
 			: `Claim the task with tl_claim before editing; if the claim is rejected, stop and report it.`;
-		return `Implement task ${id}.
+		return `Implement or do task ${id}.
 
 Workflow:
 1. Read the task with tl_task (history: true).
 2. ${claim}
-3. When it's not a trivial new feature task, create a new BDD feature first.
+3. When it's not a trivial new feature task, think about the broader context and potential impacts before making changes.
 4. Make focused changes for the task.
 5. Run relevant verification.
 6. Record meaningful progress and test results with tl_update (note).
@@ -20,7 +20,7 @@ Workflow:
 
 	if (action === "refine") {
 		return `Refine task ${id}.
-
+Think about the broader context and potential impacts before making refinements. Be good Product owner and ensure the task aligns with overall goals.
 Read it with tl_task (history: true). Improve title, description, priority, type, tags, references or dependencies if useful. Present proposed refinements first if anything is ambiguous; then apply accepted changes with tl_refine. Do not edit repository files for this action.`;
 	}
 

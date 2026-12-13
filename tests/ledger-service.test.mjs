@@ -155,6 +155,20 @@ test("LedgerService.claim records the actor on the task and reports a rejected c
 	assert.equal((await service.readTask(fixture.cwd, "task-login")).claim.actor, "pi:session-7f3a");
 });
 
+test("a failed holder lookup reports the read error as well as the claim rejection", async () => {
+	const { LedgerApplication } = loadTlModule("application/ledger-application.ts");
+	const backend = { open: async () => ({
+		mutations: { claim: async () => ({ kind: "rejected", reason: "held_by_other" }) },
+		readTask: async () => { throw new Error("read denied"); },
+	}) };
+	const notices = recorder();
+	const application = new LedgerApplication(backend, {}, {}, {});
+	assert.equal(await application.claim("/", "task-login", "agent", notices.notify), false);
+	assert.deepEqual(notices.notices.map(({ level }) => level), ["warning", "error"]);
+	assert.match(notices.notices[0].message, /read denied/);
+	assert.match(notices.notices[1].message, /actively claimed by another actor/);
+});
+
 test("LedgerService.cancel and remove act as the human actor and keep the reason in history", async (t) => {
 	const fixture = await createLedgerFixture([{ id: "task-login" }]);
 	t.after(fixture.cleanup);
@@ -272,7 +286,7 @@ test("LedgerService.watch reports a burst of ledger changes once and stops clean
 	t.after(fixture.cleanup);
 	const service = createLedgerPort();
 	let calls = 0;
-	const stop = service.watch(await service.ledgerDir(fixture.cwd), () => calls++, 50);
+	const stop = service.watch(await service.ledgerDir(fixture.cwd), () => calls++, assert.fail, 50);
 	assert.equal(typeof stop, "function");
 	const ledger = await openLedger(fixture.cwd);
 	await ledger.claim("task-a01", { actor: "terminal:alice" });

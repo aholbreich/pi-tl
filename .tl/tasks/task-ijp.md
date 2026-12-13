@@ -1,20 +1,15 @@
 ---
 id: task-ijp
 title: 'BDD: Rewrite task-title-wrap.feature with concrete examples'
-status: open
+status: "done"
 priority: high
 type: chore
 created_at: 2026-12-12T15:38:25Z
-updated_at: 2026-12-12T15:38:25Z
+updated_at: 2026-12-13T01:28:03Z
 created_by: claude-code
 assignee: null
 depends_on:
   - task-say
-claim:
-  actor: null
-  claimed_at: null
-  expires_at: null
-  heartbeat_at: null
 tags:
   - bdd
   - cleanup
@@ -36,3 +31,7 @@ Lowest quality feature in the suite. Problems:
 Do: rewrite with real task titles and a fixed board width, one behavior per scenario. Drop scenarios that belong in unit tests (selection styling) or that tests/board-component.test.mjs already covers. Update the step definitions to match and delete unused ones.
 
 Acceptance: follows docs/gherkin-guidelines.md and the vocabulary from task-say. npm run test:bdd passes.
+
+## Notes
+
+- 2026-12-13T01:28:03Z [pi:01a26cc3-6cac-75a4-824c-730fb04c8ed7] note: Rewrote features/task-title-wrap.feature: Background only fixes an 80-column board; 4 scenarios with real IDs/titles: short title on one line and long title continuing below (both as exact doc-string rows), 10 two-line tasks still list 8 with "Showing 1-8 of 10", moving down 8 scrolls by one whole task (task-02..task-09, "Showing 2-9 of 10"). Dropped implementation-worded scenarios; selection styling moved to a unit test in tests/board-component.test.mjs. Step definitions rewritten, unused ones removed. npm run verify passes (296 tests, 63 scenarios). Commit 711e6f3.

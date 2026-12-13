@@ -10,6 +10,9 @@ export default defineConfig([{
 	},
 	linterOptions: { reportUnusedDisableDirectives: "error" },
 	rules: {
+		complexity: ["error", 13],
+		"max-lines-per-function": ["error", { max: 56, skipBlankLines: true, skipComments: true }],
+		"max-params": ["error", 6],
 		"@typescript-eslint/no-floating-promises": "error",
 		"@typescript-eslint/no-misused-promises": "error",
 		"@typescript-eslint/await-thenable": "error",

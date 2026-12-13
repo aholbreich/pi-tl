@@ -1,16 +1,11 @@
 import { After, Given, Then, When, type DataTable } from "@cucumber/cucumber";
 import { openLedger, type Ledger, type Task } from "@aholbreich/tl-sdk";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { registerAgentTools, SESSION_ACTOR, type ToolResult } from "../support/agent-fixture.js";
 import assert from "node:assert/strict";
-import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import taskLedgerExtension from "../../src/index.js";
-import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
+import { createLedgerFixture, recordFixtureEvent } from "../../tests/ledger-fixture.mjs";
 
-const SESSION_ACTOR = "pi:session-7f3a";
-
-type ToolResult = { content: Array<{ type: "text"; text: string }>; details: Record<string, unknown>; isError?: boolean };
-type Tool = { execute(id: string, params: unknown, signal: undefined, onUpdate: undefined, ctx: unknown): Promise<ToolResult> };
 type FixtureTask = { id: string; priority?: string; description?: string };
 type Setup = (ledger: Ledger, cwd: string) => Promise<unknown>;
 
@@ -21,8 +16,7 @@ interface AgentToolsWorld {
 		started?: {
 			cwd: string;
 			cleanup: () => void;
-			tools: Map<string, Tool>;
-			cliCalls: string[];
+			execute: ReturnType<typeof registerAgentTools>;
 			snapshot: Map<string, string>;
 		};
 		result?: ToolResult;
@@ -56,29 +50,13 @@ async function start(world: AgentToolsWorld) {
 	const ledger = await openLedger(fixture.cwd);
 	for (const setup of s.setup) await setup(ledger, fixture.cwd);
 
-	const tools = new Map<string, Tool>();
-	const cliCalls: string[] = [];
-	const pi = {
-		on: () => {},
-		registerTool: (tool: Tool & { name: string }) => tools.set(tool.name, tool),
-		registerCommand: () => {},
-		registerShortcut: () => {},
-		exec: async (command: string, args: string[]) => {
-			cliCalls.push([command, ...args].join(" "));
-			throw new Error("spawn tl ENOENT");
-		},
-	};
-	taskLedgerExtension(pi as unknown as ExtensionAPI);
-	s.started = { cwd: fixture.cwd, cleanup: fixture.cleanup, tools, cliCalls, snapshot: snapshotLedger(fixture.cwd) };
+	s.started = { cwd: fixture.cwd, cleanup: fixture.cleanup, execute: registerAgentTools(fixture.cwd), snapshot: snapshotLedger(fixture.cwd) };
 	return s.started;
 }
 
 async function callTool(world: AgentToolsWorld, name: string, params: unknown) {
 	const started = await start(world);
-	const tool = started.tools.get(name);
-	assert.ok(tool, `tool ${name} is registered`);
-	const ctx = { cwd: started.cwd, sessionManager: { getSessionId: () => "session-7f3a" } } as unknown as ExtensionContext;
-	state(world).result = await tool.execute("call", params, undefined, undefined, ctx);
+	state(world).result = await started.execute(name, params);
 }
 
 function resultText(world: AgentToolsWorld): string {
@@ -118,8 +96,7 @@ Given("the ledger contains the ready task {string}", function (this: AgentToolsW
 Given("the ledger contains the ready task {string} with a note {string}", function (this: AgentToolsWorld, id: string, note: string) {
 	// Fixture task files carry no history, so record the creation event a real ledger would hold.
 	queueTask(this, { id }, async (ledger, cwd) => {
-		const event = { time: "2025-01-01T00:00:00Z", event: "created", task_id: id, actor: "test-suite" };
-		appendFileSync(join(cwd, ".tl", "events.jsonl"), `${JSON.stringify(event)}\n`);
+		recordFixtureEvent(cwd, id, "created");
 		await ledger.appendNote(id, { actor: "test-suite", message: note });
 	});
 });
@@ -174,10 +151,10 @@ When("the agent creates an approved batch whose second task has an empty title",
 	await callTool(this, "tl_create", { tasks: [{ title: "Add SSO configuration" }, { title: "" }] });
 });
 
-When("the agent raises {string} to priority {string} and makes it depend on {string}",
-	async function (this: AgentToolsWorld, id: string, priority: string, target: string) {
-		await callTool(this, "tl_refine", { id, priority, addDependsOn: [target] });
-	});
+When("the agent submits this revision for {string}:", async function (this: AgentToolsWorld, id: string, table: DataTable) {
+	const [{ priority, prerequisite }] = table.hashes();
+	await callTool(this, "tl_refine", { id, priority, addDependsOn: [prerequisite] });
+});
 
 Then("the agent sees {string} before {string}", function (this: AgentToolsWorld, first: string, second: string) {
 	const text = resultText(this);
@@ -186,7 +163,8 @@ Then("the agent sees {string} before {string}", function (this: AgentToolsWorld,
 });
 
 Then("the ledger files are unchanged", async function (this: AgentToolsWorld) {
-	const started = await start(this);
+	const started = state(this).started;
+	assert.ok(started && state(this).result, "the lookup ran");
 	assert.deepEqual(snapshotLedger(started.cwd), started.snapshot);
 });
 
@@ -269,5 +247,4 @@ After({ tags: "@agent-tools" }, function (this: AgentToolsWorld) {
 	const s = this.agentTools;
 	if (!s) return;
 	s.started?.cleanup();
-	assert.deepEqual(s.started?.cliCalls ?? [], [], "agent tools must not invoke pi.exec");
 });

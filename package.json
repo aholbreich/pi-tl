@@ -44,6 +44,7 @@
     "typescript-eslint": "^8.75.0"
   },
   "scripts": {
+    "context:show": "tsx scripts/show-context.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm run arch && npm run knip",
     "verify": "npm run check && npm run test:all && npm run test:package",

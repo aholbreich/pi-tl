@@ -1,7 +1,8 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
+import { openReadyTasks } from "../../domain/task.js";
 import { isMissingLedger, ledgerErrorMessage } from "../../application/ledger-errors.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
-import { overlayStatus, renderOverlayLines, type OverlaySnapshot } from "./view.js";
+import { hasVisibleContent, overlayStatus, renderOverlayLines, type OverlaySnapshot } from "./view.js";
 
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
 
@@ -16,7 +17,7 @@ const EMPTY_SNAPSHOT: OverlaySnapshot = {
 };
 
 /** Persistent summary of the on-disk ledger, independent of CLI availability. */
-export class TaskLedgerOverlay {
+export class TaskSummaryController {
 	private uiCtx: ExtensionUIContext | undefined;
 	private widgetRegistered = false;
 	private tui: TuiHandle | undefined;
@@ -28,7 +29,7 @@ export class TaskLedgerOverlay {
 	private hidden = false;
 	/** Refreshes on ledger changes made outside Pi; replaced when the ledger directory changes. */
 	private watcher: { dir: string; stop: () => void } | undefined;
-	private lastCtx: Parameters<TaskLedgerOverlay["refresh"]>[0] | undefined;
+	private lastCtx: Parameters<TaskSummaryController["refresh"]>[0] | undefined;
 	/** Pi creates a new extension instance per session, so a disposed overlay stays disposed. */
 	private disposed = false;
 
@@ -39,7 +40,7 @@ export class TaskLedgerOverlay {
 	 * When the context changes (e.g., session restart), resets the widget
 	 * registration so the next updateWidget call re-registers from scratch.
 	 */
-	setContext(ctx: Pick<ExtensionContext, "cwd"> & { ui: ExtensionUIContext }): void {
+	private setContext(ctx: Pick<ExtensionContext, "cwd"> & { ui: ExtensionUIContext }): void {
 		if (ctx.ui !== this.uiCtx) {
 			this.uiCtx = ctx.ui;
 			this.widgetRegistered = false;
@@ -60,7 +61,11 @@ export class TaskLedgerOverlay {
 		const serial = ++this.refreshSerial;
 		const next = await this.loadSnapshot(ctx.cwd);
 		if (serial !== this.refreshSerial) return;
-		await this.watchLedger(ctx.cwd, serial);
+		try {
+			await this.watchLedger(ctx.cwd, serial);
+		} catch (error) {
+			if (serial === this.refreshSerial) this.reportWatchError(error);
+		}
 		if (serial !== this.refreshSerial) return;
 		if (!next) {
 			this.snapshot = EMPTY_SNAPSHOT;
@@ -87,12 +92,12 @@ export class TaskLedgerOverlay {
 		this.hidden = !this.hidden;
 		if (this.hidden) {
 			this.hide();
-			ctx.ui.notify("Task Ledger overlay hidden", "info");
+			ctx.ui.notify("Task summary hidden", "info");
 			return;
 		}
 
 		await this.refresh(ctx);
-		ctx.ui.notify("Task Ledger overlay shown", "info");
+		ctx.ui.notify("Task summary shown", "info");
 	}
 
 	dispose(): void {
@@ -114,10 +119,16 @@ export class TaskLedgerOverlay {
 		this.watcher = undefined;
 		if (!dir) return;
 		const stop = this.ledger.watch(dir, () => {
-			// A failed background refresh must not become an unhandled rejection; the next one retries.
-			if (this.lastCtx) this.refresh(this.lastCtx).catch(() => undefined);
+			if (this.lastCtx) this.refresh(this.lastCtx).catch((error: unknown) => this.uiCtx?.notify(ledgerErrorMessage(error), "error"));
+		}, (error) => {
+			this.watcher = undefined;
+			this.reportWatchError(error);
 		});
-		if (stop) this.watcher = { dir, stop };
+		this.watcher = { dir, stop };
+	}
+
+	private reportWatchError(error: unknown): void {
+		this.uiCtx?.notify(`Cannot watch the task ledger for changes: ${ledgerErrorMessage(error)}`, "warning");
 	}
 
 	firstReadyTaskId(): string | undefined {
@@ -128,13 +139,12 @@ export class TaskLedgerOverlay {
 	private async loadSnapshot(cwd: string): Promise<OverlaySnapshot | undefined> {
 		try {
 			const { inventory, ready } = await this.ledger.readSummary(cwd);
-			const readyIds = new Set(ready.map(task => task.id));
 			return {
 				inProgress: inventory.filter(task => task.status === "in_progress"),
 				blocked: inventory.filter(task => task.status === "blocked"),
 				pendingHuman: inventory.filter(task => task.status === "pending_human"),
 				// Expired claims remain Active here, not targets for Ready shortcuts.
-				ready: inventory.filter(task => task.status === "open" && readyIds.has(task.id)),
+				ready: openReadyTasks(inventory, ready),
 				stale: [],
 			};
 		} catch (error) {
@@ -150,7 +160,7 @@ export class TaskLedgerOverlay {
 
 	private updateWidget(): void {
 		if (!this.uiCtx) return;
-		if (!this.hasVisibleContent()) {
+		if (!hasVisibleContent(this.snapshot)) {
 			this.hide();
 			return;
 		}
@@ -178,17 +188,6 @@ export class TaskLedgerOverlay {
 		if (this.uiCtx) this.uiCtx.setWidget(TL_OVERLAY_WIDGET_KEY, undefined);
 		this.widgetRegistered = false;
 		this.tui = undefined;
-	}
-
-	private hasVisibleContent(): boolean {
-		return Boolean(
-			this.snapshot.error ||
-				this.snapshot.ready.length > 0 ||
-				this.snapshot.inProgress.length > 0 ||
-				this.snapshot.blocked.length > 0 ||
-				this.snapshot.pendingHuman.length > 0 ||
-				this.snapshot.stale.length > 0,
-		);
 	}
 
 	private render(theme: Theme, width: number): string[] {

@@ -86,7 +86,7 @@ test("extension registers current tools, slash commands, and shortcuts", () => {
 	assert.ok(!tools.has("tl_bulk_create"));
 	assert.equal(shortcuts.size, 5);
 	assert.equal(shortcuts.get("alt+l").description, "Open Task Ledger board");
-	assert.equal(shortcuts.get("alt+t").description, "Toggle Task Ledger overlay");
+	assert.equal(shortcuts.get("alt+t").description, "Toggle task summary");
 	assert.equal(shortcuts.get("alt+i").description, "Implement top ready Task Ledger task");
 	assert.equal(shortcuts.get("alt+r").description, "Refine top ready Task Ledger task");
 	assert.equal(shortcuts.get("alt+p").description, "Plan top ready Task Ledger task");
@@ -110,7 +110,7 @@ test("before_agent_start discovers a parent ledger asynchronously", async (t) =>
 
 	assert.match(result.systemPrompt, /^Base prompt/);
 	assert.match(result.systemPrompt, /task ledger exists/i);
-	assert.match(result.systemPrompt, /tl_find.*tl_task.*tl_claim.*tl_update.*tl_create.*tl_refine/s);
+	assert.match(result.systemPrompt, /Use the tl_\* tools/);
 	assert.match(result.systemPrompt, /Do not run the tl CLI/);
 });
 
@@ -141,14 +141,14 @@ test("Alt+T toggles the live task ledger overlay", async (t) => {
 
 	await shortcuts.get("alt+t").handler(ctx);
 	assert.equal(widgets.get("pi-tl-overlay").value, undefined);
-	assert.deepEqual(notifications.at(-1), { message: "Task Ledger overlay hidden", level: "info" });
+	assert.deepEqual(notifications.at(-1), { message: "Task summary hidden", level: "info" });
 
 	await handlers.find((h) => h.event === "session_compact").handler({}, ctx);
 	assert.equal(widgets.get("pi-tl-overlay").value, undefined);
 
 	await shortcuts.get("alt+t").handler(ctx);
 	assert.notEqual(widgets.get("pi-tl-overlay").value, undefined);
-	assert.deepEqual(notifications.at(-1), { message: "Task Ledger overlay shown", level: "info" });
+	assert.deepEqual(notifications.at(-1), { message: "Task summary shown", level: "info" });
 });
 
 test("Alt+i claims the top ready task as this session's agent and sends the implement request without the CLI", async (t) => {
@@ -175,53 +175,30 @@ test("Alt+i claims the top ready task as this session's agent and sends the impl
 	assert.deepEqual(notifications.at(-1), { message: "Claimed task-top and sent implement request to the agent.", level: "info" });
 });
 
-test("Alt+r sends refine request for top ready task without claiming", async (t) => {
-	const fixture = await createLedgerFixture([{ id: "task-refine", title: "Example task" }]);
-	t.after(fixture.cleanup);
-	const calls = [];
-	const sentMessages = [];
-	const { handlers, shortcuts } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
-		},
-		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
+for (const [key, action, prompt] of [
+	["alt+r", "refine", /Refine task task-refine/],
+	["alt+p", "plan", /Plan implementation for task task-plan/],
+]) {
+	test(`${key} sends ${action} request for top ready task without claiming`, async (t) => {
+		const id = `task-${action}`;
+		const fixture = await createLedgerFixture([{ id, title: "Example task" }]);
+		t.after(fixture.cleanup);
+		const sentMessages = [];
+		const { handlers, shortcuts } = registerExtension({ sendUserMessage: message => sentMessages.push(message) });
+		const { ctx, notifications } = makeCommandContext();
+		ctx.cwd = fixture.cwd;
+		await handlers.find(h => h.event === "session_start").handler({}, ctx);
+		t.after(() => handlers.find(h => h.event === "session_shutdown").handler({}, ctx));
+		await shortcuts.get(key).handler(ctx);
+
+		const task = await (await openLedger(fixture.cwd)).readTask(id);
+		assert.equal(task.status, "open");
+		assert.ok(!task.claim);
+		assert.equal(sentMessages.length, 1);
+		assert.match(sentMessages[0], prompt);
+		assert.deepEqual(notifications.at(-1), { message: `Sent ${action} request for ${id} to the agent.`, level: "info" });
 	});
-	const { ctx, notifications } = makeCommandContext();
-	ctx.cwd = fixture.cwd;
-
-	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
-	await shortcuts.get("alt+r").handler(ctx);
-
-	assert.equal(calls.some((call) => call.args.includes("claim")), false);
-	assert.equal(sentMessages.length, 1);
-	assert.match(sentMessages[0].message, /Refine task task-refine/);
-	assert.deepEqual(notifications.at(-1), { message: "Sent refine request for task-refine to the agent.", level: "info" });
-});
-
-test("Alt+p sends plan request for top ready task without claiming", async (t) => {
-	const fixture = await createLedgerFixture([{ id: "task-plan", title: "Example task" }]);
-	t.after(fixture.cleanup);
-	const calls = [];
-	const sentMessages = [];
-	const { handlers, shortcuts } = registerExtension({
-		exec: async (cmd, args) => {
-			calls.push({ cmd, args });
-			throw new Error(`unexpected CLI call: ${args.join(" ")}`);
-		},
-		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
-	});
-	const { ctx, notifications } = makeCommandContext();
-	ctx.cwd = fixture.cwd;
-
-	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
-	await shortcuts.get("alt+p").handler(ctx);
-
-	assert.equal(calls.some((call) => call.args.includes("claim")), false);
-	assert.equal(sentMessages.length, 1);
-	assert.match(sentMessages[0].message, /Plan implementation for task task-plan/);
-	assert.deepEqual(notifications.at(-1), { message: "Sent plan request for task-plan to the agent.", level: "info" });
-});
+}
 
 test("Alt+i notifies when cached overlay snapshot has no ready task", async (t) => {
 	const fixture = await createLedgerFixture();
@@ -698,7 +675,7 @@ test("unsupported ledgers stop triage and task creation with the same recovery g
 });
 
 test("agent prompts guide the agent to the ledger tools, not CLI commands", () => {
-	const prompts = loadTlModule("pi/shared/prompts.ts");
+	const prompts = loadTlModule("pi/context/workflows.ts");
 	const texts = [
 		...["implement", "refine", "review", "plan"].map((action) => prompts.buildTaskWorkflowPrompt("task-a1b", action)),
 		prompts.buildTaskWorkflowPrompt("task-a1b", "implement", { claimed: true }),

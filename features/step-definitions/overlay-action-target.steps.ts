@@ -5,58 +5,38 @@ import { renderOverlayLines } from "../../src/pi/overlay/view.js";
 
 type Snapshot = Parameters<typeof renderOverlayLines>[0];
 interface ActionWorld {
-  actionOverlay: { snapshot: Snapshot; lines: string[] };
+  taskSummary: { snapshot: Snapshot; lines: string[] };
 }
 
-const theme = {
-  fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
-  bold: (text: string) => text,
-} as Theme;
-const plain = (text: string) => text.replace(/<\/?[a-z]+>/g, "");
-const legendText = "Alt: i implement · r refine · p plan";
+const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as Theme;
 
 Given("the task summary contains these tasks:", function (this: ActionWorld, table: DataTable) {
-  const snapshot: Snapshot = { ready: [], inProgress: [], blocked: [], pendingHuman: [], stale: [] };
-  for (const row of table.hashes()) {
-    assert.ok(["Ready", "Pending"].includes(row.section));
-    const list = row.section === "Ready" ? snapshot.ready : snapshot.pendingHuman;
-    list.push({ id: row.id, title: row.title, priority: "medium" });
-  }
-  this.actionOverlay = { snapshot, lines: [] };
+  const tasks = table.hashes();
+  for (const task of tasks) assert.ok(["Ready", "Pending"].includes(task.section));
+  this.taskSummary = {
+    snapshot: {
+      ready: tasks.filter(task => task.section === "Ready"),
+      pendingHuman: tasks.filter(task => task.section === "Pending"),
+      inProgress: [], blocked: [], stale: [],
+    },
+    lines: [],
+  };
 });
 
-When("the task summary is rendered", function (this: ActionWorld) {
-  this.actionOverlay.lines = renderOverlayLines(this.actionOverlay.snapshot, theme, 100);
+When("the developer views the task summary", function (this: ActionWorld) {
+  this.taskSummary.lines = renderOverlayLines(this.taskSummary.snapshot, theme, 100);
 });
 
-Then("the dim action legend is nested beneath {string}", function (this: ActionWorld, id: string) {
-  const { lines } = this.actionOverlay;
-  const legends = lines.filter((line) => plain(line).includes(legendText));
+Then("only {string} shows the implement, refine and plan shortcuts", function (this: ActionWorld, id: string) {
+  const { lines } = this.taskSummary;
+  const legends = lines.filter(line => line.includes("Alt:"));
   assert.equal(legends.length, 1);
-  const index = lines.indexOf(legends[0]);
-  assert.ok(index > 0);
-  assert.ok(plain(lines[index - 1]).includes(id));
-  assert.match(plain(legends[0]), /^[│ ]    ↳ Alt:/);
-  assert.doesNotMatch(plain(legends[0]), /^[├└]─/);
-  assert.ok(legends[0].includes(`<dim>${plain(legends[0])}</dim>`), "entire action line stays dim");
-});
-
-Then("the action legend continues the outer tree toward the next task", function (this: ActionWorld) {
-  const legend = this.actionOverlay.lines.map(plain).find((line) => line.includes(legendText));
-  assert.ok(legend?.startsWith("│    ↳ "));
-});
-
-Then("the action legend has no dangling outer tree connector", function (this: ActionWorld) {
-  const legend = this.actionOverlay.lines.map(plain).find((line) => line.includes(legendText));
-  assert.ok(legend?.startsWith("     ↳ "));
-});
-
-Then("the final task branch belongs to {string}", function (this: ActionWorld, id: string) {
-  const finalBranches = this.actionOverlay.lines.map(plain).filter((line) => line.startsWith("└─"));
-  assert.equal(finalBranches.length, 1);
-  assert.ok(finalBranches[0].includes(id));
+  assert.ok(legends[0].includes("Alt: i implement · r refine · p plan"));
+  assert.ok(lines[lines.indexOf(legends[0]) - 1]?.includes(id), `expected shortcuts beneath ${id}`);
 });
 
 Then("the task summary shows no action legend", function (this: ActionWorld) {
-  assert.ok(this.actionOverlay.lines.every((line) => !plain(line).includes("Alt:")));
+  const { snapshot, lines } = this.taskSummary;
+  for (const task of snapshot.pendingHuman) assert.ok(lines.some(line => line.includes(`${task.id} `)), `missing ${task.id}`);
+  assert.ok(lines.every(line => !line.includes("Alt:")));
 });

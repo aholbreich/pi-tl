@@ -1,11 +1,11 @@
 ---
 id: task-mlt
 title: Rework README with updated screenshots
-status: open
+status: done
 priority: medium
 type: chore
 created_at: 2026-09-08T18:26:30Z
-updated_at: 2026-09-08T18:26:30Z
+updated_at: 2026-12-13T01:16:55Z
 created_by: pi-agent
 assignee: null
 depends_on:
@@ -42,3 +42,8 @@ Acceptance criteria:
 - Screenshots show the current UI, are legible, and have useful context.
 - Links, image references, commands, and examples are verified.
 - Relevant checks and any manual verification limitations are recorded in the task.
+
+## Notes
+
+- 2026-12-13T01:15:22Z [claude-code] note: README rewritten for first-time users: tagline, why pi-tl, 4-step quick start, summary/board/agent tools/commands reference, CLI interop and lock note. Developer sections moved verbatim to docs/development.md. Three new 2x screenshots captured from the real pi UI (pi 1.8.0, local checkout, dark theme) on a demo ledger with made-up tasks: docs/images/tl-board.png (same path as pi.image), tl-summary.png, tl-task-details.png; unused docs/images/image.png removed. Footer path in the summary shot was replaced by ~/code/recipe-box. All relative links and images resolve; badges return 200. Not committed: waiting for maintainer review together with the proposed GitHub About description/topics and npm description/keywords.
+- 2026-12-13T01:16:55Z [claude-code] note: Approved and applied: README, docs/development.md and screenshots committed (44e10f4, not pushed). GitHub About set (description, npm homepage, 10 topics). npm description/keywords updated in package.json; they reach npm with the next release.

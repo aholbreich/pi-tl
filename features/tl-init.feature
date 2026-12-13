@@ -2,10 +2,12 @@
 Feature: Task ledger initialization
   As a developer starting to track work in a repository
   I want Pi to create the task ledger after I confirm it
-  So that I can plan work without installing the tl CLI
+  So that I can start tracking work in that repository
 
-  Scenario: Confirming initialization creates a ledger without the CLI
+  @without-cli
+  Scenario: The developer can initialize a task ledger with Pi alone
     Given a repository without a task ledger
+    And the tl CLI is not installed
     When the developer confirms task ledger initialization
     Then a task ledger exists in the repository
     And the task summary is refreshed

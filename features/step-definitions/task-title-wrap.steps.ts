@@ -132,12 +132,15 @@ Then("the board lists {string} as:", function (this: WrapWorld, id: string, expe
 });
 
 Then("the board lists {int} tasks with complete titles", function (this: WrapWorld, count: number) {
+  assert.equal(listing(this).entries.size, count);
   assertCompleteTitles(this, this.wrap.tasks.slice(0, count).map((task) => task.id));
 });
 
 Then("the board lists the tasks from {string} to {string} with complete titles", function (this: WrapWorld, first: string, last: string) {
   const ids = this.wrap.tasks.map((task) => task.id);
-  assertCompleteTitles(this, ids.slice(ids.indexOf(first), ids.indexOf(last) + 1));
+  const start = ids.indexOf(first), end = ids.indexOf(last);
+  assert.ok(start >= 0 && end >= start, `expected task range ${first} to ${last}`);
+  assertCompleteTitles(this, ids.slice(start, end + 1));
 });
 
 Then("the list scroll indicator reads {string}", function (this: WrapWorld, text: string) {

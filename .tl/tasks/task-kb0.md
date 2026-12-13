@@ -1,20 +1,15 @@
 ---
 id: task-kb0
 title: 'BDD: Review overlay and footer status features'
-status: open
+status: "done"
 priority: medium
 type: chore
 created_at: 2026-12-12T15:38:25Z
-updated_at: 2026-12-12T15:38:25Z
+updated_at: 2026-12-13T21:17:26Z
 created_by: claude-code
 assignee: null
 depends_on:
   - task-say
-claim:
-  actor: null
-  claimed_at: null
-  expires_at: null
-  heartbeat_at: null
 tags:
   - bdd
   - cleanup
@@ -32,3 +27,8 @@ Covers tl-overlay-status, overlay-action-target and overlay-live-refresh.
 - Use the same name for the overlay across all three files (see task-say).
 
 Acceptance: each scenario specifies behavior that still exists, the files follow the guidelines, and npm run test:bdd passes.
+
+## Notes
+
+- 2026-12-13T21:16:06Z [pi:01a27132-ea6b-748d-bfe7-ffa698c04a03] note: Reviewed all three specs against the glossary, renderer tests and packed smoke script. Keep action ownership and live updates in BDD; leave dim styling/connector edge cases in existing renderer tests. Verify CLI independence in the packed extension instead of shadowing PATH in the footer scenario.
+- 2026-12-13T21:17:26Z [pi:01a27132-ea6b-748d-bfe7-ffa698c04a03] note: Reworked the three specs around observable footer status, first-ready shortcut ownership and automatic updates/session shutdown. Removed footer-only broken-CLI setup and redundant legend layout scenario/steps. Empty-PATH packaged smoke now asserts footer output after initialization; existing renderer tests cover color, connectors, wrapping and last-row cases. Verified npm run test:bdd (60 scenarios/259 steps), npm run test:package and all 23 overlay-render tests.

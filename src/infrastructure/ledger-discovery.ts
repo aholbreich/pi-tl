@@ -26,14 +26,23 @@ async function findLedgerDir(cwd: string): Promise<string | undefined> {
 	let dir: string;
 	try {
 		dir = await realpath(cwd);
-	} catch {
-		return undefined;
+	} catch (error) {
+		if (isMissingPath(error)) return undefined;
+		throw error;
 	}
 	for (;;) {
 		const candidate = join(dir, ".tl");
-		if (await stat(candidate).then((entry) => entry.isDirectory(), () => false)) return candidate;
+		try {
+			if ((await stat(candidate)).isDirectory()) return candidate;
+		} catch (error) {
+			if (!isMissingPath(error)) throw error;
+		}
 		const parent = dirname(dir);
 		if (parent === dir) return undefined;
 		dir = parent;
 	}
+}
+
+function isMissingPath(error: unknown): boolean {
+	return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
 }

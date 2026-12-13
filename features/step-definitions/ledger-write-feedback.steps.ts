@@ -1,20 +1,16 @@
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import { openLedger } from "@aholbreich/tl-sdk";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { registerAgentTools, type ToolResult } from "../support/agent-fixture.js";
 import assert from "node:assert/strict";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
-import taskLedgerExtension from "../../src/index.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
-
-type ToolResult = { content: Array<{ type: "text"; text: string }>; details: Record<string, unknown>; isError?: boolean };
-type Tool = { execute(id: string, params: unknown, signal: undefined, onUpdate: undefined, ctx: unknown): Promise<ToolResult> };
 
 interface FeedbackWorld {
 	feedback?: {
 		cwd: string;
 		cleanup: () => void;
-		tools: Map<string, Tool>;
+		execute: ReturnType<typeof registerAgentTools>;
 		results: ToolResult[];
 		eventsFile?: string;
 		lockBefore?: { saved: boolean; value: string | undefined };
@@ -33,22 +29,13 @@ function lastText(world: FeedbackWorld): string {
 }
 
 async function updateTask(world: FeedbackWorld, params: Record<string, unknown>) {
-	const { cwd, tools, results } = feedback(world);
-	const ctx = { cwd, sessionManager: { getSessionId: () => "session-7f3a" } } as unknown as ExtensionContext;
-	results.push(await tools.get("tl_update")!.execute("call", params, undefined, undefined, ctx));
+	const { execute, results } = feedback(world);
+	results.push(await execute("tl_update", params));
 }
 
 Given("the ledger holds the task {string}", async function (this: FeedbackWorld, id: string) {
 	const fixture = await createLedgerFixture([{ id, title: "Roll out the new release" }]);
-	const tools = new Map<string, Tool>();
-	taskLedgerExtension({
-		on: () => {},
-		registerTool: (tool: Tool & { name: string }) => tools.set(tool.name, tool),
-		registerCommand: () => {},
-		registerShortcut: () => {},
-		exec: async () => assert.fail("agent tools must not invoke the CLI"),
-	} as unknown as ExtensionAPI);
-	this.feedback = { cwd: fixture.cwd, cleanup: fixture.cleanup, tools, results: [] };
+	this.feedback = { cwd: fixture.cwd, cleanup: fixture.cleanup, execute: registerAgentTools(fixture.cwd), results: [] };
 });
 
 Given("the ledger cannot record history events", function (this: FeedbackWorld) {
@@ -58,7 +45,7 @@ Given("the ledger cannot record history events", function (this: FeedbackWorld) 
 	chmodSync(state.eventsFile, 0o444);
 });
 
-Given("the ledger can only use the fallback lock", function (this: FeedbackWorld) {
+Given("the ledger cannot prevent other tools from writing at the same time", function (this: FeedbackWorld) {
 	const state = feedback(this);
 	state.lockBefore = { saved: true, value: process.env.TL_SDK_LOCK };
 	process.env.TL_SDK_LOCK = "fallback";
@@ -93,7 +80,7 @@ Then("{string} has the reason {string} recorded exactly once", async function (t
 	assert.equal(task.notes.filter((note) => note.message === reason).length, 1);
 });
 
-Then("the agent received one warning to avoid concurrent writes from the tl CLI", function (this: FeedbackWorld) {
+Then("the agent receives one warning to avoid simultaneous changes from other tools", function (this: FeedbackWorld) {
 	const { results } = feedback(this);
 	assert.equal(results.length, 2);
 	assert.ok(results.every((result) => !result.isError), "both notes were saved");

@@ -1,4 +1,4 @@
-import { buildCapturePrompt } from "../shared/prompts.js";
+import { buildCapturePrompt } from "../context/workflows.js";
 import type { SlashCommand } from "./types.js";
 
 export const captureCommand: SlashCommand = {

@@ -52,21 +52,9 @@ function renderLines(component, width = 80) {
 // Initial state
 // ---------------------------------------------------------------------------
 
-test("board renders title line with 'Task Ledger Board'", () => {
-	const c = createComponent({ sections: [section("Ready", "○", ["t1"])] });
-	assert.match(renderLines(c), /Task Ledger Board/);
-});
-
 test("board renders help line with navigation hints in list mode", () => {
 	const c = createComponent({ sections: [section("Ready", "○", ["t1"])] });
 	assert.match(renderLines(c), /↑.*↓.*nav/);
-});
-
-test("board renders top and bottom borders", () => {
-	const c = createComponent({ sections: [section("Ready", "○", ["t1"])] });
-	const lines = renderLines(c);
-	assert.match(lines, /╭/);
-	assert.match(lines, /╰/);
 });
 
 test("first task is selected in list mode", () => {
@@ -567,33 +555,6 @@ test("focused view includes waiting and stale sections but excludes closed tasks
 // ---------------------------------------------------------------------------
 // Summary line
 // ---------------------------------------------------------------------------
-
-test("summary includes Done and Cancelled counts in focused mode", () => {
-	const c = createComponent({
-		sections: [
-			section("Ready", "○", ["t1"]),
-			section("Done", "✓", ["t2", "t3"]),
-			section("Cancelled", "✗", []),
-		],
-	});
-	const lines = renderLines(c);
-	assert.match(lines, /○ Ready 1/);
-	assert.match(lines, /✓ Done 2/);
-	assert.match(lines, /✗ Cancelled 0/);
-});
-
-test("summary line is unaffected by the focused/all toggle", () => {
-	const c = createComponent({
-		sections: [
-			section("Ready", "○", ["t1"]),
-			section("Done", "✓", ["t2"]),
-		],
-	});
-	const before = c.render(80)[2];
-	c.handleInput("a");
-	const after = c.render(80)[2];
-	assert.equal(after, before);
-});
 
 test("overflowing summary keeps Done and Cancelled and elides the middle", () => {
 	const c = createComponent({

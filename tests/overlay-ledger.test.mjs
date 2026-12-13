@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "./ledger-fixture.mjs";
 import { loadTlModule } from "./helpers.mjs";
 
-const { TaskLedgerOverlay } = loadTlModule("pi/overlay/controller.ts");
+const { TaskSummaryController } = loadTlModule("pi/overlay/controller.ts");
 const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
 
 const theme = {
@@ -13,7 +13,8 @@ const theme = {
 async function refreshOverlay(t, fixture) {
 	const statuses = [];
 	const widgets = [];
-	const overlay = new TaskLedgerOverlay(createLedgerPort());
+	const notices = [];
+	const overlay = new TaskSummaryController(createLedgerPort());
 	t.after(() => overlay.dispose());
 	await overlay.refresh({
 		cwd: fixture.cwd,
@@ -21,11 +22,12 @@ async function refreshOverlay(t, fixture) {
 		hasUI: true,
 		ui: {
 			theme,
+			notify: (message, level) => notices.push({ message, level }),
 			setStatus: (key, value) => statuses.push({ key, value }),
 			setWidget: (key, value, options) => widgets.push({ key, value, options }),
 		},
 	});
-	return { overlay, statuses, widgets };
+	return { overlay, statuses, widgets, notices };
 }
 
 test("overlay reports no ledger", async (t) => {
@@ -91,8 +93,34 @@ for (const [label, arrange, pattern] of [
 	});
 }
 
+test("watch failure warns without hiding ready work and the next refresh retries", async (t) => {
+	const ready = [{ id: "task-one", status: "open" }];
+	let attempts = 0;
+	let onError;
+	const summary = new TaskSummaryController({
+		readSummary: async () => ({ ready, inventory: ready }), ledgerDir: async () => "/ledger",
+		watch(_dir, _change, reportError) {
+			if (++attempts === 1) throw new Error("watch unavailable");
+			onError = reportError;
+			return () => {};
+		},
+	});
+	t.after(() => summary.dispose());
+	const notices = [];
+	const ctx = { cwd: "/", hasUI: true, ui: { theme, setStatus() {}, setWidget() {}, notify: (...args) => notices.push(args) } };
+	await summary.refresh(ctx);
+	assert.equal(summary.firstReadyTaskId(), "task-one");
+	await summary.refresh(ctx);
+	onError(new Error("watch stopped"));
+	await summary.refresh(ctx);
+	assert.equal(attempts, 3);
+	assert.deepEqual(notices.map(([, level]) => level), ["warning", "warning"]);
+	assert.match(notices[0][0], /watch unavailable/);
+	assert.match(notices[1][0], /watch stopped/);
+});
+
 test("noninteractive overlay does not read the ledger", async () => {
-	const overlay = new TaskLedgerOverlay({ readSummary: () => assert.fail("unexpected ledger read") });
+	const overlay = new TaskSummaryController({ readSummary: () => assert.fail("unexpected ledger read") });
 	await overlay.refresh({ hasUI: false });
 });
 
@@ -105,7 +133,7 @@ test("a disposed overlay ignores later refreshes and starts no watcher", async (
 	const widgetCalls = widgets.length;
 	let watched = 0;
 	const watchingService = { watch() { watched++; return () => {}; } };
-	const lateOverlay = new TaskLedgerOverlay(watchingService);
+	const lateOverlay = new TaskSummaryController(watchingService);
 	lateOverlay.dispose();
 
 	await overlay.refresh({ cwd: fixture.cwd, signal: undefined, hasUI: true, ui: { theme, setStatus: () => assert.fail("status after dispose"), setWidget: () => assert.fail("widget after dispose") } });
@@ -135,7 +163,7 @@ test("an older refresh that finishes last does not overwrite the newer snapshot"
 		},
 	};
 	const statuses = [];
-	const overlay = new TaskLedgerOverlay(service);
+	const overlay = new TaskSummaryController(service);
 	t.after(() => overlay.dispose());
 	const ctx = { cwd: "in-memory", signal: undefined, hasUI: true, ui: { theme, setStatus: (_key, value) => statuses.push(value), setWidget: () => {} } };
 

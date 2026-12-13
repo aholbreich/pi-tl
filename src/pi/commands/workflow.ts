@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { Notify } from "../../application/ledger-port.js";
 import type { Task } from "../../domain/task.js";
 import type { WorkflowAction } from "../../domain/actions.js";
-import { buildTaskWorkflowPrompt } from "../shared/prompts.js";
+import { buildTaskWorkflowPrompt } from "../context/workflows.js";
 
 export function notifier(ctx: ExtensionContext): Notify {
 	return (message, level) => ctx.ui.notify(message, level);

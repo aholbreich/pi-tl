@@ -6,60 +6,22 @@
  */
 import { After, Given, When, Then, setWorldConstructor, World } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { join } from "node:path";
+import { sessionManager } from "../support/agent-fixture.js";
+import taskLedgerExtension from "../../src/index.js";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
-
-const require = createRequire(import.meta.url);
-
-// -----------------------------------------------------------------------
-// World
-// -----------------------------------------------------------------------
-
-interface BoardStepWorld {
-  cwd: string;
-  calls: Array<{ cmd: string; args: string[] }>;
-  sentMessages: Array<{ message: string; options?: Record<string, unknown> }>;
-  component: { render(w: number): string[]; handleInput(d: string): void } | null;
-  commands: Map<string, unknown>;
-  shortcuts: Map<string, unknown>;
-  result: unknown;
-  ctx: Record<string, unknown>;
-  cleanup: (() => void) | undefined;
-}
 
 class BoardWorld extends World {
   closed = false;
   cwd!: string;
-  calls!: Array<{ cmd: string; args: string[] }>;
-  sentMessages!: Array<{ message: string; options?: Record<string, unknown> }>;
   component!: { render(w: number): string[]; handleInput(d: string): void } | null;
   commands!: Map<string, unknown>;
   shortcuts!: Map<string, unknown>;
-  result: unknown = undefined;
   ctx!: Record<string, unknown>;
   cleanup: (() => void) | undefined;
 }
 
 setWorldConstructor(BoardWorld);
-
-// -----------------------------------------------------------------------
-// Extension loader (mirrors tests/extension.test.mjs)
-// -----------------------------------------------------------------------
-
-function loadJiti() {
-  try {
-    return require("jiti");
-  } catch {
-    return require(join(process.cwd(), "node_modules/@earendil-works/pi-coding-agent/node_modules/jiti/lib/jiti.cjs"));
-  }
-}
-
-function loadExtension() {
-  const { createJiti } = loadJiti();
-  const jiti = createJiti(join(process.cwd(), "tests/extension.test.mjs"));
-  return jiti("../src/index.ts").default;
-}
 
 const testTheme = {
   fg: (_c: string, t: string) => t,
@@ -73,7 +35,7 @@ function sectionIcon(section: string): string {
     "Waiting": "◌",
     "In progress": "◐",
     "Blocked": "▲",
-    "Pending human": "\\?",
+    "Pending human": "?",
     "Stale claims": "◇",
     "Done": "✓",
     "Cancelled": "✗",
@@ -88,16 +50,13 @@ function sectionIcon(section: string): string {
 async function registerInto(
   world: BoardWorld,
   tasks: Array<Record<string, unknown>>,
-  options: { child?: boolean; exec?: (cmd: string, args: string[]) => Promise<{ code: number; stdout: string; stderr: string }> } = {},
+  options: { child?: boolean } = {},
 ) {
   const fixture = await createLedgerFixture(tasks, { child: options.child });
   world.cleanup?.();
   world.cleanup = fixture.cleanup;
   world.cwd = fixture.cwd;
-  world.calls = [];
-  world.sentMessages = [];
   world.component = null;
-  world.result = undefined;
   world.closed = false;
 
   const tools = new Map<string, unknown>();
@@ -105,21 +64,13 @@ async function registerInto(
   const shortcuts = new Map<string, unknown>();
 
   const pi = {
-    exec: async (cmd: string, args: string[]) => {
-      world.calls.push({ cmd, args });
-      if (options.exec) return options.exec(cmd, args);
-      throw new Error(`unexpected CLI call: ${cmd} ${args.join(" ")}`);
-    },
-    sendUserMessage: (message: string, options?: Record<string, unknown>) => {
-      world.sentMessages.push({ message, options });
-    },
     registerTool: (tool: Record<string, unknown>) => tools.set(tool.name as string, tool),
     registerCommand: (name: string, cmd: unknown) => commands.set(name, cmd),
     registerShortcut: (key: string, shortcut: unknown) => shortcuts.set(key, shortcut),
     on: () => {},
   };
 
-  loadExtension()(pi);
+  taskLedgerExtension(pi as unknown as ExtensionAPI);
 
   world.commands = commands;
   world.shortcuts = shortcuts;
@@ -128,7 +79,7 @@ async function registerInto(
     signal: undefined,
     hasUI: true,
     isIdle: () => true,
-    sessionManager: { getSessionId: () => "session-7f3a" },
+    sessionManager,
     ui: {
       custom: (factory: unknown, _options: unknown) => {
         const component = (factory as (
@@ -136,18 +87,9 @@ async function registerInto(
         ) => {
           render: (w: number) => string[];
           handleInput: (d: string) => void;
-        })({ requestRender: () => {} }, testTheme, {}, (result: unknown) => {
-          world.result = result;
-          world.closed = true;
-          // Trigger the board's selection flow: openBoardAndHandleSelection
-          // calls handleBoardSelection which calls pi.sendUserMessage.
-          // Since we resolved immediately, the result is already stored.
-          world._onDone?.(result);
-        });
+        })({ requestRender: () => {} }, testTheme, {}, () => { world.closed = true; });
         world.component = component;
         // Return immediately so the board stays open for interaction.
-        // The done callback stores world.result for assertion and triggers
-        // handleBoardSelection via _onDone.
         return undefined;
       },
       select: async () => "first-option",
@@ -173,6 +115,13 @@ function board(world: BoardWorld) {
 
 function rendered(world: BoardWorld): string {
   return board(world).render(BOARD_WIDTH).join("\n");
+}
+
+function taskRows(world: BoardWorld) {
+  return rendered(world).split("\n").flatMap(line => {
+    const match = /^│\s+[▸·] (\S+) (\S+) /.exec(line);
+    return match ? [{ icon: match[1], id: match[2] }] : [];
+  });
 }
 
 async function runCommand(world: BoardWorld, command: string) {
@@ -286,22 +235,17 @@ When("the developer leaves the details", function (this: BoardWorld) {
 // -----------------------------------------------------------------------
 
 Then("the board displays the task {string} under section {string}", function (this: BoardWorld, taskId: string, section: string) {
-  const line = rendered(this).split("\n").find((l: string) => l.includes(taskId) && !l.includes("Task Ledger Board"));
-  assert.ok(line, `expected row for ${taskId}`);
-  assert.match(line, new RegExp(sectionIcon(section)));
-  assert.doesNotMatch(line, new RegExp(`${section}:`));
+  assert.equal(taskRows(this).find(row => row.id === taskId)?.icon, sectionIcon(section), `expected ${taskId} under ${section}`);
 });
 
 Then("the board does not display the task {string}", function (this: BoardWorld, taskId: string) {
-  assert.ok(!rendered(this).includes(taskId));
+  const rows = taskRows(this);
+  assert.ok(rows.length, "expected a populated board");
+  assert.ok(!rows.some(row => row.id === taskId));
 });
 
 Then("the board lists tasks in this order:", function (this: BoardWorld, dataTable: { raw(): string[][] }) {
-  const text = rendered(this);
-  const ids = dataTable.raw().slice(1).map(([id]) => id);
-  const positions = ids.map((id) => text.indexOf(id));
-  assert.ok(positions.every((position) => position >= 0), "expected every task in the rendered board");
-  assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+  assert.deepEqual(taskRows(this).map(row => row.id), dataTable.raw().slice(1).map(([id]) => id));
 });
 
 Then("the board shows a {string} count of {int}", function (this: BoardWorld, label: string, count: number) {

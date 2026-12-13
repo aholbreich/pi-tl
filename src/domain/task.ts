@@ -29,6 +29,12 @@ export interface Task {
 	readonly body: string;
 }
 
+/** Expired claims can be claimable without being open Ready work. */
+export function openReadyTasks(inventory: readonly Task[], ready: readonly Task[]): Task[] {
+	const readyIds = new Set(ready.map(task => task.id));
+	return inventory.filter(task => task.status === "open" && readyIds.has(task.id));
+}
+
 export interface LedgerEvent {
 	time: string;
 	event: string;

@@ -4,15 +4,15 @@ import type { LedgerPort } from "../../application/ledger-port.js";
 import { claimThenPrompt } from "../../application/use-cases/claim-then-prompt.js";
 import { agentActor } from "../../domain/claims.js";
 import type { WorkflowAction } from "../../domain/actions.js";
-import { buildTaskWorkflowPrompt } from "../shared/prompts.js";
-import type { TaskLedgerOverlay } from "./controller.js";
+import { buildTaskWorkflowPrompt } from "../context/workflows.js";
+import type { TaskSummaryController } from "./controller.js";
 
-type ShortcutDeps = { pi: ExtensionAPI; ledger: Pick<LedgerPort, "claim">; overlay: TaskLedgerOverlay };
+type ShortcutDeps = { pi: ExtensionAPI; ledger: Pick<LedgerPort, "claim">; overlay: TaskSummaryController };
 type Shortcut = { key: KeyId; description: string; run: (deps: ShortcutDeps, ctx: ExtensionContext) => Promise<void> };
 
 /** Keyboard shortcuts for the overlay; add one entry per shortcut. */
 const SHORTCUTS: readonly Shortcut[] = [
-	{ key: "alt+t", description: "Toggle Task Ledger overlay", run: ({ overlay }, ctx) => overlay.toggle(ctx) },
+	{ key: "alt+t", description: "Toggle task summary", run: ({ overlay }, ctx) => overlay.toggle(ctx) },
 	{ key: "alt+i", description: "Implement top ready Task Ledger task", run: implementTopReady },
 	readyWorkflow("alt+r", "refine", "Refine", "Alt+r"),
 	readyWorkflow("alt+p", "plan", "Plan", "Alt+p"),
@@ -24,7 +24,7 @@ export function registerOverlayShortcuts(deps: ShortcutDeps): void {
 	}
 }
 
-function topReady(overlay: TaskLedgerOverlay, ctx: ExtensionContext, hint: string): string | undefined {
+function topReady(overlay: TaskSummaryController, ctx: ExtensionContext, hint: string): string | undefined {
 	const id = overlay.firstReadyTaskId();
 	if (!id) ctx.ui.notify(`No ready task available for ${hint}.`, "info");
 	return id;

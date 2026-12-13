@@ -2,12 +2,10 @@ import { After, Given, Then, When } from "@cucumber/cucumber";
 import { openLedger } from "@aholbreich/tl-sdk";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
-import { join } from "node:path";
 import taskLedgerExtension from "../../src/index.js";
-import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
+import { createLedgerFixture, recordFixtureEvent } from "../../tests/ledger-fixture.mjs";
+import { sessionManager } from "../support/agent-fixture.js";
 
-const SESSION_ID = "session-7f3a";
 const OTHER_ACTOR = "pi:another-session";
 
 const theme = {
@@ -34,7 +32,6 @@ interface ActionsWorld {
 		notifications: Notification[];
 		confirmations: string[];
 		sentMessages: string[];
-		cliCalls: string[];
 		widget: WidgetFactory | undefined;
 		decision: { confirm: boolean; reason: string; choices: string[] };
 		details: string;
@@ -55,7 +52,6 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 		notifications: [],
 		confirmations: [],
 		sentMessages: [],
-		cliCalls: [],
 		widget: undefined,
 		decision: { confirm: true, reason: "", choices: [] },
 		details: "",
@@ -67,10 +63,6 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 		registerCommand: (name: string, command: never) => state.commands.set(name, command),
 		registerShortcut: (key: string, shortcut: never) => state.shortcuts.set(key, shortcut),
 		sendUserMessage: (message: string) => state.sentMessages.push(message),
-		exec: async (command: string, args: string[]) => {
-			state.cliCalls.push([command, ...args].join(" "));
-			throw new Error("spawn tl ENOENT");
-		},
 	};
 	taskLedgerExtension(pi as unknown as ExtensionAPI);
 	state.ctx = {
@@ -78,7 +70,7 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 		signal: undefined,
 		hasUI: true,
 		isIdle: () => true,
-		sessionManager: { getSessionId: () => SESSION_ID },
+		sessionManager,
 		ui: {
 			theme,
 			notify: (message: string, level: string) => state.notifications.push({ message, level }),
@@ -141,8 +133,7 @@ Given("the task {string} is claimed by {string}", async function (this: ActionsW
 
 Given("{string} has a recorded {string} event", function (this: ActionsWorld, id: string, event: string) {
 	// Fixture task files carry no history, so record the event a real ledger would hold.
-	const record = { time: "2025-01-01T00:00:00Z", event, task_id: id, actor: "test-suite" };
-	appendFileSync(join(actions(this).cwd, ".tl", "events.jsonl"), JSON.stringify(record) + "\n");
+	recordFixtureEvent(actions(this).cwd, id, event);
 });
 
 Given("another actor claims {string} after the task summary was shown", async function (this: ActionsWorld, id: string) {
@@ -269,7 +260,7 @@ Then("the developer is not asked to confirm", function (this: ActionsWorld) {
 Then("the developer confirmed removing {string}", function (this: ActionsWorld, id: string) {
 	const { confirmations } = actions(this);
 	assert.equal(confirmations.length, 1);
-	assert.ok(confirmations[0]!.includes(id));
+	assert.ok(confirmations[0]!.startsWith(`Remove ${id}?`), confirmations[0]);
 });
 
 Then("the task {string} still exists", async function (this: ActionsWorld, id: string) {
@@ -301,7 +292,7 @@ Then("the task {string} has the note {string} by {string}", async function (this
 Then("the developer confirmed closing {string}", function (this: ActionsWorld, id: string) {
 	const { confirmations } = actions(this);
 	assert.equal(confirmations.length, 1);
-	assert.ok(confirmations[0]!.includes(id));
+	assert.equal(confirmations[0], `Close ${id} as done?`);
 });
 
 Then("the task {string} is done", async function (this: ActionsWorld, id: string) {
@@ -344,5 +335,4 @@ After({ tags: "@ledger-actions" }, function (this: ActionsWorld) {
 	const state = this.ledgerActions;
 	if (!state) return;
 	state.cleanup();
-	assert.deepEqual(state.cliCalls, [], "ledger actions must not call the tl CLI");
 });

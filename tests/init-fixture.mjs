@@ -40,7 +40,7 @@ export function createInitFixture(options = {}) {
 	const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
 	loadTlModule("pi/commands/register.ts").registerTlCommands(pi, createLedgerPort(), async () => { refreshCount++; });
 	return {
-		execCalls, notifications, confirmations, ctx, cwd,
+		execCalls, notifications, confirmations, cwd,
 		run: (confirm) => {
 			if (confirm !== undefined) options.confirm = confirm;
 			return commands.get("tl-init").handler("", ctx);

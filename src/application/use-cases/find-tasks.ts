@@ -1,4 +1,4 @@
-import type { Task } from "../../domain/task.js";
+import { FINAL_TASK_STATUSES, openReadyTasks, type Task } from "../../domain/task.js";
 
 export const VIEWS = ["ready", "active", "blocked", "pending", "stale", "open", "all"] as const;
 export type View = (typeof VIEWS)[number];
@@ -15,14 +15,13 @@ export function isView(value: string): value is View {
 
 /** Map inventory plus expired claims to the named `tl_find` view. */
 export function tasksByView({ inventory, ready, stale }: FindInventory, view: View): Task[] {
-	const readyIds = new Set(ready.map((task) => task.id));
 	switch (view) {
-		case "ready": return inventory.filter((task) => task.status === "open" && readyIds.has(task.id));
+		case "ready": return openReadyTasks(inventory, ready);
 		case "active": return inventory.filter((task) => task.status === "in_progress");
 		case "blocked": return inventory.filter((task) => task.status === "blocked");
 		case "pending": return inventory.filter((task) => task.status === "pending_human");
 		case "stale": return [...stale];
-		case "open": return inventory.filter((task) => task.status !== "done" && task.status !== "cancelled");
+		case "open": return inventory.filter((task) => !FINAL_TASK_STATUSES.has(task.status));
 		case "all": return [...inventory];
 	}
 }

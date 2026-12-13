@@ -14,7 +14,7 @@ export interface LedgerDiscoveryPort {
 }
 
 export interface LedgerChangeSource {
-	watch(dir: string, onChange: () => void, debounceMs?: number): (() => void) | undefined;
+	watch(dir: string, onChange: () => void, onError: (error: unknown) => void, debounceMs?: number): () => void;
 }
 
 export type ClaimResult =
@@ -68,7 +68,7 @@ export interface LedgerPort extends LedgerDiscoveryPort, LedgerChangeSource {
 	readInventory(cwd: string): Promise<LedgerInventory>;
 	readDetails(cwd: string, id: string, history: boolean): Promise<{ task: Task; events: LedgerEvent[] }>;
 	readTask(cwd: string, id: string): Promise<Task>;
-	writeSteps(cwd: string, id: string | undefined, steps: WriteStep[]): Promise<StepReport>;
+	writeSteps(cwd: string, id: string | undefined, steps: readonly WriteStep[]): Promise<StepReport>;
 	init(cwd: string, notify: Notify): Promise<boolean>;
 	claim(cwd: string, id: string, actor: string, notify: Notify): Promise<boolean>;
 	cancel(cwd: string, id: string, reason: string, notify: Notify, actor?: string): Promise<boolean>;

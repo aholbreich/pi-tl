@@ -44,7 +44,7 @@ export function isClosedSection(label: string): boolean {
  * not an exhaustive partition of task statuses. In particular, an open task
  * waiting on prerequisites is neither ready nor explicitly blocked.
  */
-export function groupIntoSections(inventory: TaskSummary[], ready: TaskSummary[], stale: TaskSummary[]): BoardSection[] {
+export function groupIntoSections(inventory: readonly TaskSummary[], ready: readonly TaskSummary[], stale: readonly TaskSummary[]): BoardSection[] {
 	const readyIds = new Set(ready.map((task) => task.id));
 	const staleIds = new Set(stale.map((task) => task.id));
 	const tasksByLabel = new Map<string, TaskSummary[]>(SECTIONS.map(({ label }) => [label, []]));

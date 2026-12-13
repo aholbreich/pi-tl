@@ -1,20 +1,15 @@
 ---
 id: task-n80
 title: 'Architecture: Split LedgerService into a port and a tl-sdk adapter'
-status: open
+status: "done"
 priority: high
 type: task
 created_at: 2026-12-12T15:43:25Z
-updated_at: 2026-12-12T15:43:25Z
+updated_at: 2026-12-13T00:46:09Z
 created_by: claude-code
 assignee: null
 depends_on:
   - task-hl0
-claim:
-  actor: null
-  claimed_at: null
-  expires_at: null
-  heartbeat_at: null
 tags:
   - architecture
   - refactor
@@ -49,3 +44,8 @@ Do:
 - Update the dependency-cruiser rules to match.
 
 Acceptance: no module outside the adapter imports the SDK or its types. npm run verify passes, and the BDD suite stays green.
+
+## Notes
+
+- 2026-12-13T00:38:32Z [pi:01a26cc3-6cac-75a4-824c-730fb04c8ed7] note: Added task-detail/claim BDD characterization before implementation and ran it successfully on the original extension. Splitting the adapter/ports and Pi consumers in isolated worktrees; updating integration coverage and dependency rules in the main checkout.
+- 2026-12-13T00:46:09Z [pi:01a26cc3-6cac-75a4-824c-730fb04c8ed7] note: Integrated and committed the split locally (d710752, 31ba8f6, 3468e1f). Pi consumers use narrow application contracts; owned task/claim types, discovery/watch ports, adapter, composition and presentation formatting are separated. Confirmed src/infrastructure/sdk-adapter.ts is the only SDK importer under src. Added in-memory overlay refresh coverage and real partial-write checks. npm run verify passed: types/lint/arch/knip, 261 unit tests, 62 BDD scenarios (267 steps), packed install and tool workflow. npm run test:pi-runtime passed in Pi 1.8.0. No release or push.

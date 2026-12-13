@@ -40,7 +40,7 @@ Paths on the left are relative to today's `src/`. Private helpers follow the ope
 | `board-state.ts` | Selection, entry and window types, `boardEntries`, `BoardState` navigation, clamp and scroll rules → domain/board-state. Accept semantic actions rather than terminal input. `WORKFLOW_KEYS`, byte decoding, detail wrapping/viewport sizing and `BoardCallbacks` doing IO → pi/board controller; supply detail data to state. |
 | `keys.ts` | All byte constants, patterns and `isEscape`/`isEnter`/arrow predicates → pi/board/input. |
 | `text.ts` | `truncateText`, `wrapText`, `lastSpace` → pi/shared/text. |
-| `prompts.ts` | `WorkflowAction` → domain (shared selection vocabulary); all three prompt builders → pi/shared/prompts. |
+| `prompts.ts` | `WorkflowAction` → domain (shared selection vocabulary); prompt builders → pi/context/workflows; ledger system prompt addition → pi/context/system. |
 | `ledger-service.ts` | Retire the concrete facade; split by operation as below. |
 | `ledger-feedback.ts` | SDK error identification, lock mode, `LedgerWriteFeedback` and stored-ID recovery → infrastructure SDK adapter. Convert missing-ledger and failure codes to owned results. Human-readable error and warning copy → pi/shared/feedback. |
 | `commands.ts` | `registerTlCommands` becomes a registration list; selection, prompts, confirmations, edit form builders, `heldMessage`, notifier and `requestWorkflow` → pi/commands. Move active/final and guarded actor rules to domain; cancellation eligibility, claim-before-prompt, guarded removal and edit execution → application/use-cases. No Pi context in policy functions. |
@@ -48,7 +48,7 @@ Paths on the left are relative to today's `src/`. Private helpers follow the ope
 | `schemas.ts` | `Priority` string-enum **schema** → pi/tools; validate against domain priority values, do not import the schema into domain. |
 | `board.ts` | `openTaskLedgerBoard`, `TaskLedgerBoardComponent` and TUI callbacks → pi/board/controller. Load inventory/details through application queries. |
 | `board-view.ts` | `renderBoard`, `Panel`, chrome, hints, line and segment helpers → pi/board/view. Consume shared row/section styling; no data access. |
-| `task-summary-overlay.ts` | `TaskLedgerOverlay` context, refresh scheduling and unsubscribe/dispose → pi/overlay/controller consuming summary and change ports. Footer/widget updates → pi/overlay/status and widget; snapshots, `renderOverlayLines`, layout, sections and connector helpers → pi/overlay/view, using shared task rows. |
+| `task-summary-overlay.ts` | `TaskSummaryController` context, refresh scheduling and unsubscribe/dispose → pi/overlay/controller consuming summary and change ports. Footer/widget updates → pi/overlay/status and widget; snapshots, `renderOverlayLines`, layout, sections and connector helpers → pi/overlay/view, using shared task rows. |
 | `index.ts` | Keep default `taskLedgerExtension` here; construct adapter(s), clock and use cases and inject them into registration and lifecycle handlers. Shortcut behavior belongs to Pi, not the root. |
 
 ### Unpacking `LedgerService`

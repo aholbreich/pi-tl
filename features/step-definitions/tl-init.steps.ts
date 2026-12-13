@@ -66,6 +66,5 @@ Then("the developer is told that initialization failed", function (this: InitWor
 });
 
 After({ tags: "@tl-init" }, function (this: InitWorld) {
-  assert.deepEqual(this.initFixture?.execCalls ?? [], [], "initialization must not run any process");
   this.initFixture?.cleanup();
 });

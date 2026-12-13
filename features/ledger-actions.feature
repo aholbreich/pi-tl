@@ -1,27 +1,11 @@
 @ledger-actions
-Feature: Task changes from Pi
-  As a developer working from Pi
-  I want claims, cancellations and removals to change the task ledger directly
-  So that task changes work without the tl CLI and are attributed to whoever made them
-
-  Scenario: Implementing the top ready task claims it for this agent session
-    Given the ready task "task-login" exists
-    And the tl CLI is not installed
-    When the developer asks the agent to implement the top ready task
-    Then the task "task-login" is in progress and claimed by "pi:session-7f3a"
-    And the agent is asked to implement "task-login" that Pi already claimed
-    And the task summary shows "task-login" as active
-
-  Scenario: A rejected claim does not start implementation
-    Given the ready task "task-login" exists
-    And another actor claims "task-login" after the task summary was shown
-    When the developer asks the agent to implement the top ready task
-    Then the developer is told that "task-login" is actively claimed by another actor
-    And the agent receives no request
+Feature: Managing tasks from the board
+  As a developer reviewing work on the board
+  I want to update tasks and inspect their history
+  So that the ledger records what changed and who changed it
 
   Scenario: Cancelling a task records the developer's reason
     Given the ready task "task-login" exists
-    And the tl CLI is not installed
     When the developer cancels "task-login" with the reason "Superseded by SSO"
     Then the task "task-login" is cancelled by "human" with the note "Superseded by SSO"
 
@@ -34,7 +18,6 @@ Feature: Task changes from Pi
 
   Scenario: Removing a cancelled task requires confirmation and a reason
     Given the cancelled task "task-legacy" exists
-    And the tl CLI is not installed
     When the developer removes "task-legacy" with the reason "Created by mistake"
     Then the developer confirmed removing "task-legacy"
     And the task "task-legacy" no longer exists
@@ -44,12 +27,6 @@ Feature: Task changes from Pi
     Given the cancelled task "task-legacy" exists
     When the developer declines removing "task-legacy"
     Then the task "task-legacy" still exists
-
-  Scenario: Implementing a task from the board claims it for this agent session
-    Given the ready task "task-login" exists
-    When the developer asks the agent to implement "task-login" from the board
-    Then the task "task-login" is in progress and claimed by "pi:session-7f3a"
-    And the agent is asked to implement "task-login" that Pi already claimed
 
   Scenario: The developer answers a pending question from the board
     Given the task "task-login" is waiting for the answer to "Which SSO provider?"

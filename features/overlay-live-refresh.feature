@@ -7,10 +7,10 @@ Feature: Task summary follows ledger changes
   Scenario: Another program claims a ready task
     Given the task summary shows the ready task "task-login"
     When another program claims "task-login"
-    Then the task summary soon shows "task-login" as active
+    Then the task summary automatically shows "task-login" as active
 
   Scenario: The task summary stops following the ledger after the session ends
     Given the task summary shows the ready task "task-login"
     And the session has ended
     When another program claims "task-login"
-    Then the task summary no longer changes
+    Then the task summary stays hidden

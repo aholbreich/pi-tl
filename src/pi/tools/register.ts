@@ -25,6 +25,6 @@ const TOOL_BUILDERS: ReadonlyArray<(ledger: ToolLedger) => ToolDefinition> = [
 	buildTlRefine,
 ];
 
-export function registerTlTools(pi: ExtensionAPI, ledger: ToolLedger): void {
+export function registerTlTools(pi: Pick<ExtensionAPI, "registerTool">, ledger: ToolLedger): void {
 	for (const build of TOOL_BUILDERS) pi.registerTool(build(ledger));
 }

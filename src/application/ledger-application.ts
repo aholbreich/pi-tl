@@ -21,7 +21,7 @@ export class LedgerApplication implements LedgerPort {
 
 	discover(cwd: string) { return this.discovery.discover(cwd); }
 	ledgerDir(cwd: string) { return this.discovery.ledgerDir(cwd); }
-	watch(dir: string, onChange: () => void, debounceMs?: number) { return this.changes.watch(dir, onChange, debounceMs); }
+	watch(...args: Parameters<LedgerChangeSource["watch"]>) { return this.changes.watch(...args); }
 
 	private open(cwd: string) { return this.backend.open(cwd, () => {}); }
 
@@ -57,7 +57,7 @@ export class LedgerApplication implements LedgerPort {
 	 * Run named writes in order and stop at the first failure. Each step is a
 	 * separate ledger write: completed steps stay done and are never retried.
 	 */
-	async writeSteps(cwd: string, id: string | undefined, steps: WriteStep[]): Promise<StepReport> {
+	async writeSteps(cwd: string, id: string | undefined, steps: readonly WriteStep[]): Promise<StepReport> {
 		const report: StepReport = { done: [], warnings: [] };
 		let ledger: LedgerSession;
 		try {
@@ -94,7 +94,10 @@ export class LedgerApplication implements LedgerPort {
 			const result = await ledger.claim(id, { actor });
 			if (result.kind !== "rejected") return true;
 			// ClaimResult names no holder; read it so the caller knows whom to ask.
-			const holder = result.reason === "held_by_other" ? this.claimHolder(await readTask(id).catch(() => undefined)) : "";
+			const holder = result.reason === "held_by_other" ? this.claimHolder(await readTask(id).catch((error: unknown) => {
+				notify(`Could not read claim holder: ${ledgerErrorMessage(error)}`, "warning");
+				return undefined;
+			})) : "";
 			notify(`Cannot claim ${id}: it ${CLAIM_REJECTIONS[result.reason]}${holder}. Nothing changed.`, "error");
 			return false;
 		});

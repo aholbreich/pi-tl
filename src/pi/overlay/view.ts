@@ -9,18 +9,18 @@ const MAX_TASKS_PER_SECTION = 3;
 const READY_ACTION_LEGEND = "Alt: i implement · r refine · p plan";
 
 export type OverlaySnapshot = {
-	ready: TaskSummary[];
-	inProgress: TaskSummary[];
-	blocked: TaskSummary[];
-	pendingHuman: TaskSummary[];
-	stale: TaskSummary[];
-	error?: string;
+	readonly ready: readonly TaskSummary[];
+	readonly inProgress: readonly TaskSummary[];
+	readonly blocked: readonly TaskSummary[];
+	readonly pendingHuman: readonly TaskSummary[];
+	readonly stale: readonly TaskSummary[];
+	readonly error?: string;
 };
 
 type OverlaySection = {
 	label: SectionLabel;
 	summaryLabel: string;
-	tasks: TaskSummary[];
+	tasks: readonly TaskSummary[];
 };
 
 type OverlayLayout = {
@@ -70,7 +70,7 @@ function appendStatusCount(parts: string[], theme: Theme, label: SectionLabel, c
 	parts.push(theme.fg(color, `${icon}${count}`));
 }
 
-function hasVisibleContent(snapshot: OverlaySnapshot): boolean {
+export function hasVisibleContent(snapshot: OverlaySnapshot): boolean {
 	return Boolean(
 		snapshot.error ||
 			snapshot.ready.length > 0 ||

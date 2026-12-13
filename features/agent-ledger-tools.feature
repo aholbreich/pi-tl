@@ -2,7 +2,7 @@
 Feature: Agent task ledger tools
   As a developer delegating work to the coding agent
   I want the agent to read and change the task ledger through Pi tools
-  So that agent work is attributed to its session and needs no tl CLI
+  So that each change is attributed to the session that made it
 
   Scenario: The agent lists ready work without changing the ledger
     Given the ledger contains the ready tasks "task-login" with priority "high" and "task-docs" with priority "low"
@@ -54,8 +54,10 @@ Feature: Agent task ledger tools
     And the agent is told the second task failed and why
     And exactly one task exists
 
-  Scenario: The agent refines a task and links a dependency during triage
+  Scenario: One task revision records both priority and prerequisite
     Given the ledger contains the open tasks "task-login" and "task-sso"
-    When the agent raises "task-login" to priority "high" and makes it depend on "task-sso"
+    When the agent submits this revision for "task-login":
+      | priority | prerequisite |
+      | high     | task-sso     |
     Then "task-login" has priority "high"
     And "task-login" depends on "task-sso"

@@ -30,7 +30,7 @@ export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionCon
 
 	return ctx.ui.custom<BoardSelection | undefined>(
 		(tui, theme, _keybindings, done) =>
-			new TaskLedgerBoardComponent(tui, theme, sections, (id) => ledger.readDetails(cwd, id, true).then(({ task, events }) => formatTaskWithHistory(task, events)).catch(ledgerErrorMessage), done),
+			new TaskLedgerBoardComponent(tui, theme, sections, (id) => ledger.readDetails(cwd, id, true).then(({ task, events }) => formatTaskWithHistory(task, events)), done),
 		{
 			overlay: true,
 			overlayOptions: {

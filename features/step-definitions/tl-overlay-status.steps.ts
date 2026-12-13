@@ -1,24 +1,22 @@
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "../../tests/ledger-fixture.mjs";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
-import { TaskLedgerOverlay } from "../../src/pi/overlay/controller.js";
-import type { MissingCliWorld } from "./tl-cli.steps.js";
+import { TaskSummaryController } from "../../src/pi/overlay/controller.js";
 
 const theme = {
-	fg: (color: string, text: string) => `[${color}]${text}[/${color}]`,
+	fg: (_color: string, text: string) => text,
 };
 
 type Fixture = Awaited<ReturnType<typeof createLedgerFixture>> | ReturnType<typeof createDirectoryFixture>;
 
-interface OverlayStatusWorld extends MissingCliWorld {
+interface OverlayStatusWorld {
 	overlayStatus: {
 		fixture: Fixture;
 		statuses: Array<{ key: string; value: string }>;
 		widgets: unknown[];
-		overlay?: TaskLedgerOverlay;
+		overlay?: TaskSummaryController;
 	};
 }
 
@@ -47,10 +45,6 @@ Given("a parent directory task ledger contains one ready task", async function (
 	setFixture(this, await createLedgerFixture([{ id: "task-parent", title: "Parent task" }], { child: true }));
 });
 
-Given("a task ledger contains one ready task", async function (this: OverlayStatusWorld) {
-	setFixture(this, await createLedgerFixture([{ id: "task-ready", title: "Ready task" }]));
-});
-
 Given("an invalid task ledger exists in the working directory", function (this: OverlayStatusWorld) {
 	const fixture = createDirectoryFixture();
 	makeInvalidLedger(fixture.cwd);
@@ -65,7 +59,7 @@ Given("an unsupported task ledger exists in the working directory", function (th
 
 async function refresh(world: OverlayStatusWorld, cwd: string) {
 	const current = state(world);
-	const overlay = new TaskLedgerOverlay(createLedgerPort());
+	const overlay = new TaskSummaryController(createLedgerPort());
 	current.overlay = overlay;
 	await overlay.refresh({
 		cwd,
@@ -73,10 +67,11 @@ async function refresh(world: OverlayStatusWorld, cwd: string) {
 		hasUI: true,
 		ui: {
 			theme,
+			notify() {},
 			setStatus: (key: string, value: string) => current.statuses.push({ key, value }),
 			setWidget: (_key: string, value: unknown) => current.widgets.push(value),
 		} as ExtensionUIContext,
-	} as Parameters<TaskLedgerOverlay["refresh"]>[0]);
+	} as Parameters<TaskSummaryController["refresh"]>[0]);
 }
 
 When("the task summary refreshes", async function (this: OverlayStatusWorld) {
@@ -87,29 +82,26 @@ When("the task summary refreshes from its child directory", async function (this
 	await refresh(this, state(this).fixture.cwd);
 });
 
-Then("the footer status shows {string} in {string} color", function (this: OverlayStatusWorld, text: string, color: string) {
-	assert.equal(state(this).statuses.at(-1)?.value, `[${color}]${text}[/${color}]`);
+Then("the footer status shows {string}", function (this: OverlayStatusWorld, text: string) {
+	assert.equal(state(this).statuses.at(-1)?.value, text);
 });
 
 Then("the footer status shows one ready task", function (this: OverlayStatusWorld) {
-	assert.equal(state(this).statuses.at(-1)?.value, "[success]tl:[/success] [accent]○1[/accent]");
+	assert.equal(state(this).statuses.at(-1)?.value, "tl: ○1");
 });
 
 Then("the task summary is hidden", function (this: OverlayStatusWorld) {
-	assert.equal(state(this).widgets.at(-1), undefined);
+	const { widgets } = state(this);
+	assert.ok(widgets.length, "expected the refresh to update the task summary");
+	assert.equal(widgets.at(-1), undefined);
 });
 
 Then("the task summary is visible", function (this: OverlayStatusWorld) {
-	assert.equal(typeof state(this).widgets.find((widget) => typeof widget === "function"), "function");
-});
-
-Then("the task summary does not invoke the tl CLI", function (this: OverlayStatusWorld) {
-	assert.ok(this.missingCli, "expected the tl CLI to be shadowed on PATH");
-	assert.equal(existsSync(this.missingCli.invocationMarker), false);
+	assert.equal(typeof state(this).widgets.at(-1), "function");
 });
 
 function errorWidgetText(world: OverlayStatusWorld): string {
-	const factory = state(world).widgets.find((widget) => typeof widget === "function") as
+	const factory = state(world).widgets.at(-1) as
 		| ((tui: { requestRender(): void }, theme: typeof theme) => { render(width: number): string[] })
 		| undefined;
 	assert.ok(factory, "expected an error widget");

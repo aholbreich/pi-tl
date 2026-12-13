@@ -1,4 +1,4 @@
-import { buildTriagePrompt } from "../shared/prompts.js";
+import { buildTriagePrompt } from "../context/workflows.js";
 import type { SlashCommand } from "./types.js";
 
 export const triageCommand: SlashCommand = {

@@ -1,3 +1,4 @@
+import { ledgerErrorMessage } from "../../application/ledger-errors.js";
 import { isClosedSection, type BoardSection, type SectionLabel } from "../../domain/sections.js";
 import { isArrowDown, isArrowUp, isEnter, isEscape } from "./input.js";
 import type { LifecycleAction, WorkflowAction } from "../../domain/actions.js";
@@ -166,7 +167,7 @@ export class BoardState {
 		this.detailsText = "Loading task details…";
 		this.callbacks.requestRender();
 
-		const text = await this.callbacks.loadDetails(id).catch((error: unknown) => error instanceof Error ? error.message : String(error));
+		const text = await this.callbacks.loadDetails(id).catch(ledgerErrorMessage);
 		// The user may have left or opened another task while tl was running.
 		if (this.detailsTaskId !== id) return;
 		this.detailsText = text;

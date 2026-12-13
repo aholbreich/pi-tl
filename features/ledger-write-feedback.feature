@@ -13,9 +13,9 @@ Feature: Ledger write feedback
     And the agent is told not to repeat the change
     And "task-deploy" has the reason "Waiting for the staging credentials" recorded exactly once
 
-  Scenario: The agent receives one warning when the ledger can only use the fallback lock
+  Scenario: The agent is warned once when other tools could write at the same time
     Given the ledger holds the task "task-deploy"
-    And the ledger can only use the fallback lock
+    And the ledger cannot prevent other tools from writing at the same time
     When the agent adds the note "Started the rollout" to "task-deploy"
     And the agent adds the note "Rollout is half done" to "task-deploy"
-    Then the agent received one warning to avoid concurrent writes from the tl CLI
+    Then the agent receives one warning to avoid simultaneous changes from other tools

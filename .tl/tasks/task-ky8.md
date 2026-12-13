@@ -1,20 +1,15 @@
 ---
 id: task-ky8
 title: 'BDD: Review ledger and agent tool features after the SDK migration'
-status: open
+status: "done"
 priority: medium
 type: chore
 created_at: 2026-12-12T15:38:25Z
-updated_at: 2026-12-12T15:38:25Z
+updated_at: 2026-12-13T21:49:53Z
 created_by: claude-code
 assignee: null
 depends_on:
   - task-say
-claim:
-  actor: null
-  claimed_at: null
-  expires_at: null
-  heartbeat_at: null
 tags:
   - bdd
   - cleanup
@@ -34,3 +29,8 @@ Covers agent-ledger-tools, ledger-actions, ledger-write-feedback and tl-init.
 - ledger-actions mixes Pi commands and board actions in one 80-line file. Consider splitting it into board actions and agent hand-off.
 
 Acceptance: follows the guidelines and the vocabulary from task-say. No ledger behavior loses coverage. npm run test:bdd passes.
+
+## Notes
+
+- 2026-12-13T21:49:26Z [pi:01a27132-ea6b-748d-bfe7-ffa698c04a03] note: Separated implementation hand-off from developer board changes. Kept the no-CLI precondition only on confirmed initialization, using an empty PATH rather than a fake executable; removed redundant BDD exec spies. Agent triage still exercises one multi-field revision, and write-feedback describes the observable risk rather than the locking mechanism.
+- 2026-12-13T21:49:53Z [pi:01a27132-ea6b-748d-bfe7-ffa698c04a03] note: Verified npm run verify: 256 Node tests, all 60 BDD scenarios (257 steps), and the packed no-CLI smoke test passed. git diff --check -- features passed. Exactly one feature scenario now specifies the missing CLI. No production changes.

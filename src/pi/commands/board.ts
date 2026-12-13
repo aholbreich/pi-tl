@@ -12,7 +12,7 @@ const TL_BOARD_SHORTCUT = "alt+l";
 
 export const boardCommand: SlashCommand = {
 	name: "tl-board",
-	description: "Open a keyboard-navigable Task Ledger board overlay",
+	description: "Open a keyboard-navigable task ledger board",
 	shortcut: { key: TL_BOARD_SHORTCUT, description: "Open Task Ledger board" },
 	handler: ({ pi, ledger, onLedgerChanged }, _args, ctx) =>
 		openBoardAndHandleSelection(pi, ledger, ctx, onLedgerChanged),
@@ -24,8 +24,8 @@ async function openBoardAndHandleSelection(
 	ctx: ExtensionContext,
 	onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>,
 ): Promise<void> {
-	// Re-open the board after lifecycle actions (cancel/remove) so the user
-	// can continue browsing without the overlay losing keyboard focus.
+	// Re-open the board after lifecycle actions (cancel/remove) so the developer
+	// can continue browsing without the board losing keyboard focus.
 	while (true) {
 		const selection = await openTaskLedgerBoard(ledger, ctx);
 		if (!selection) return;

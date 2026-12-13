@@ -4,7 +4,7 @@ import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
-import { TaskLedgerOverlay } from "../../src/pi/overlay/controller.js";
+import { TaskSummaryController } from "../../src/pi/overlay/controller.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
 /** Longer than the watcher's debounce, so a missing refresh is not just a late one. */
@@ -15,7 +15,7 @@ const theme = { fg: (_color: string, text: string) => text, bold: (text: string)
 type Live = {
 	cwd: string;
 	cleanup: () => void;
-	overlay: TaskLedgerOverlay;
+	overlay: TaskSummaryController;
 	statuses: string[];
 	widget: { current: WidgetFactory | undefined };
 };
@@ -27,7 +27,7 @@ interface LiveWorld { live: Live }
 Given("the task summary shows the ready task {string}", async function (this: LiveWorld, id: string) {
 	const fixture = await createLedgerFixture([{ id, title: "Sign in with SSO" }]);
 	const statuses: string[] = [];
-	const overlay = new TaskLedgerOverlay(createLedgerPort());
+	const overlay = new TaskSummaryController(createLedgerPort());
 	const widget: Live["widget"] = { current: undefined };
 	this.live = { cwd: fixture.cwd, cleanup: fixture.cleanup, overlay, statuses, widget };
 	await overlay.refresh({
@@ -39,7 +39,7 @@ Given("the task summary shows the ready task {string}", async function (this: Li
 			setStatus: (_key: string, value: string) => statuses.push(value),
 			setWidget: (_key: string, value: unknown) => { widget.current = value as WidgetFactory | undefined; },
 		} as unknown as ExtensionUIContext,
-	} as Parameters<TaskLedgerOverlay["refresh"]>[0]);
+	} as Parameters<TaskSummaryController["refresh"]>[0]);
 	assert.equal(statuses.at(-1), "tl: ○1");
 	assert.ok(summaryLine(this.live, id), `expected ${id} in the summary`);
 	assert.ok(!summaryLine(this.live, id)?.includes("◐"), `expected ${id} to be ready, not active`);
@@ -59,17 +59,17 @@ function summaryLine(live: Live, id: string): string | undefined {
 	return live.widget.current?.({ requestRender() {} }, theme).render(100).find((line) => line.includes(id));
 }
 
-Then("the task summary soon shows {string} as active", async function (this: LiveWorld, id: string) {
+Then("the task summary automatically shows {string} as active", async function (this: LiveWorld, id: string) {
 	const deadline = Date.now() + 5_000;
 	while (!summaryLine(this.live, id)?.includes("◐") && Date.now() < deadline) await delay(25);
 	assert.ok(summaryLine(this.live, id)?.includes("◐"), `expected ${id} in the active section: ${summaryLine(this.live, id)}`);
 	assert.equal(this.live.statuses.at(-1), "tl: ◐1");
 });
 
-Then("the task summary no longer changes", async function (this: LiveWorld) {
-	const before = this.live.statuses.length;
+Then("the task summary stays hidden", async function (this: LiveWorld) {
+	assert.equal(this.live.widget.current, undefined);
 	await delay(SETTLE_MS);
-	assert.equal(this.live.statuses.length, before);
+	assert.equal(this.live.widget.current, undefined);
 });
 
 After({ tags: "@overlay-live-refresh" }, function (this: LiveWorld) {
