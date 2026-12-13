@@ -29,7 +29,7 @@ interface BoardStepWorld {
 }
 
 class BoardWorld extends World {
-  lastVisibleBeforeScroll?: number;
+  closed = false;
   cwd!: string;
   calls!: Array<{ cmd: string; args: string[] }>;
   sentMessages!: Array<{ message: string; options?: Record<string, unknown> }>;
@@ -60,8 +60,6 @@ function loadExtension() {
   const jiti = createJiti(join(process.cwd(), "tests/extension.test.mjs"));
   return jiti("../src/index.ts").default;
 }
-
-const BOARD_RENDER_WIDTH = 80;
 
 const testTheme = {
   fg: (_c: string, t: string) => t,
@@ -100,6 +98,7 @@ async function registerInto(
   world.sentMessages = [];
   world.component = null;
   world.result = undefined;
+  world.closed = false;
 
   const tools = new Map<string, unknown>();
   const commands = new Map<string, unknown>();
@@ -139,6 +138,7 @@ async function registerInto(
           handleInput: (d: string) => void;
         })({ requestRender: () => {} }, testTheme, {}, (result: unknown) => {
           world.result = result;
+          world.closed = true;
           // Trigger the board's selection flow: openBoardAndHandleSelection
           // calls handleBoardSelection which calls pi.sendUserMessage.
           // Since we resolved immediately, the result is already stored.
@@ -164,9 +164,35 @@ async function registerInto(
   return { shortcuts };
 }
 
-async function openBoard(world: BoardWorld) {
-  const cmd = world.commands.get("tl-board") as { handler(args: string, ctx: unknown): Promise<void> };
+const BOARD_WIDTH = 80;
+
+function board(world: BoardWorld) {
+  assert.ok(world.component, "expected the board to be open");
+  return world.component;
+}
+
+function rendered(world: BoardWorld): string {
+  return board(world).render(BOARD_WIDTH).join("\n");
+}
+
+async function runCommand(world: BoardWorld, command: string) {
+  const cmd = world.commands.get(command.replace(/^\//, "")) as { handler(args: string, ctx: unknown): Promise<void> } | undefined;
+  assert.ok(cmd, `command ${command} not registered`);
   await cmd.handler("", world.ctx);
+}
+
+async function openDetails(world: BoardWorld, taskId: string) {
+  const component = board(world);
+  for (let i = 0; i < 50; i++) {
+    const selected = component.render(BOARD_WIDTH).find((line) => line.includes("▸"));
+    if (selected?.includes(taskId)) {
+      component.handleInput("\r");
+      await waitForTaskDetails(world);
+      return;
+    }
+    component.handleInput("j");
+  }
+  assert.fail(`Task ${taskId} is not reachable`);
 }
 
 async function waitForTaskDetails(world: BoardWorld) {
@@ -181,8 +207,8 @@ async function waitForTaskDetails(world: BoardWorld) {
 // Given
 // -----------------------------------------------------------------------
 
-Given("a task ledger is active", async function (this: BoardWorld) {
-  await registerInto(this, [{ id: "task-shortcut", title: "A shortcut task", status: "open", priority: "medium" }]);
+Given("a task ledger has a ready task {string}", async function (this: BoardWorld, taskId: string) {
+  await registerInto(this, [{ id: taskId, title: "Open the board from the keyboard", status: "open", priority: "medium" }]);
 });
 
 Given("a task ledger has the following tasks:", async function (this: BoardWorld, dataTable: { raw(): string[][] }) {
@@ -201,45 +227,58 @@ Given("a task ledger in a parent directory has a ready task {string}", async fun
   await registerInto(this, [{ id: taskId, title: "Parent task", status: "open", priority: "medium" }], { child: true });
 });
 
-Given("the task ledger board is open with a task {string}", async function (this: BoardWorld, taskId: string) {
-  await registerInto(this, [{ id: taskId, title: "Example task", description: `${taskId} full details` }]);
-  await openBoard(this);
+Given("a task ledger has the ready task {string} with a {int}-step checklist", async function (this: BoardWorld, taskId: string, steps: number) {
+  const description = Array.from({ length: steps }, (_, i) => `Step ${i + 1} of the release checklist`).join("\n");
+  await registerInto(this, [{ id: taskId, title: "Publish the release", description }]);
 });
 
-Given("the task ledger board is open with a task {string} and long details", async function (this: BoardWorld, taskId: string) {
-  const description = Array.from({ length: 40 }, (_, i) => `DETAIL-LINE-${i + 1}`).join("\n");
-  await registerInto(this, [{ id: taskId, title: "Example task", description }]);
-  await openBoard(this);
+Given("a task ledger has the ready task {string} described as {string}", async function (this: BoardWorld, taskId: string, description: string) {
+  await registerInto(this, [{ id: taskId, title: "Secure the release", description }]);
 });
 
-Given("the task ledger board is showing task details", async function (this: BoardWorld) {
-  await registerInto(this, [{ id: "task-ready", title: "Ready task", description: "task-ready full details" }]);
-  await openBoard(this);
-  this.component!.handleInput("\r");
-  await waitForTaskDetails(this);
+Given("the developer has run {string}", async function (this: BoardWorld, command: string) {
+  await runCommand(this, command);
+});
+
+Given("the developer has opened the details of task {string}", async function (this: BoardWorld, taskId: string) {
+  await runCommand(this, "/tl-board");
+  await openDetails(this, taskId);
 });
 
 // -----------------------------------------------------------------------
 // When
 // -----------------------------------------------------------------------
 
-When("the board is opened", async function (this: BoardWorld) {
-  await openBoard(this);
+When("the developer runs {string}", async function (this: BoardWorld, command: string) {
+  await runCommand(this, command);
 });
 
-When("the board is opened from its child directory", async function (this: BoardWorld) {
-  await openBoard(this);
+When("the developer runs {string} from a child directory", async function (this: BoardWorld, command: string) {
+  assert.match(this.cwd, /[\\/]packages[\\/]/, "the fixture must start in a child directory");
+  await runCommand(this, command);
 });
 
-When("the developer presses the {string} key", function (this: BoardWorld, key: string) {
-  assert.ok(this.component);
-  this.component.handleInput(key);
+When("the developer shows all tasks", function (this: BoardWorld) {
+  board(this).handleInput("a");
 });
 
 When("the developer presses the {string} shortcut", async function (this: BoardWorld, shortcut: string) {
-  const handler = this.shortcuts.get("alt+l") as { handler(ctx: unknown): Promise<void> };
+  const handler = this.shortcuts.get(shortcut.toLowerCase()) as { handler(ctx: unknown): Promise<void> } | undefined;
   assert.ok(handler, `shortcut handler for "${shortcut}" not found`);
   await handler.handler(this.ctx);
+});
+
+When("the developer opens the details of task {string}", async function (this: BoardWorld, taskId: string) {
+  await openDetails(this, taskId);
+});
+
+When("the developer scrolls the details down one line", function (this: BoardWorld) {
+  board(this).handleInput("j");
+});
+
+When("the developer leaves the details", function (this: BoardWorld) {
+  // "q" closes the board from the list, so it is the key that must not close it here.
+  board(this).handleInput("q");
 });
 
 // -----------------------------------------------------------------------
@@ -247,147 +286,51 @@ When("the developer presses the {string} shortcut", async function (this: BoardW
 // -----------------------------------------------------------------------
 
 Then("the board displays the task {string} under section {string}", function (this: BoardWorld, taskId: string, section: string) {
-  assert.ok(this.component);
-  const line = this.component.render(100).find((l: string) => l.includes(taskId) && !l.includes("Task Ledger Board"));
+  const line = rendered(this).split("\n").find((l: string) => l.includes(taskId) && !l.includes("Task Ledger Board"));
   assert.ok(line, `expected row for ${taskId}`);
   assert.match(line, new RegExp(sectionIcon(section)));
   assert.doesNotMatch(line, new RegExp(`${section}:`));
 });
 
 Then("the board does not display the task {string}", function (this: BoardWorld, taskId: string) {
-  assert.ok(this.component);
-  assert.ok(!this.component.render(100).join("\n").includes(taskId));
+  assert.ok(!rendered(this).includes(taskId));
 });
 
 Then("the board lists tasks in this order:", function (this: BoardWorld, dataTable: { raw(): string[][] }) {
-  assert.ok(this.component);
-  const rendered = this.component.render(100).join("\n");
+  const text = rendered(this);
   const ids = dataTable.raw().slice(1).map(([id]) => id);
-  const positions = ids.map((id) => rendered.indexOf(id));
+  const positions = ids.map((id) => text.indexOf(id));
   assert.ok(positions.every((position) => position >= 0), "expected every task in the rendered board");
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
 });
 
-When("the developer opens the details of task {string}", async function (this: BoardWorld, taskId: string) {
-  assert.ok(this.component);
-  for (let i = 0; i < 50; i++) {
-    const selected = this.component.render(100).find((line) => line.includes("▸"));
-    if (selected?.includes(taskId)) {
-      this.component.handleInput("d");
-      await waitForTaskDetails(this);
-      return;
-    }
-    this.component.handleInput("j");
-  }
-  assert.fail(`Task ${taskId} is not reachable`);
-});
-
-Then("the board shows {string}", function (this: BoardWorld, text: string) {
-  assert.ok(this.component);
-  assert.ok(this.component.render(100).join("\n").includes(text));
-});
-
-Then("the board shows dependency {string}", function (this: BoardWorld, taskId: string) {
-  assert.ok(this.component);
-  const rendered = this.component.render(100).join("\n");
-  assert.match(rendered, /Depends On:/);
-  assert.ok(rendered.includes(taskId));
-});
-
-Then("the board returns to the list view", function (this: BoardWorld) {
-  assert.ok(this.component);
-  const lines = this.component.render(100).join("\n");
-  assert.match(lines, /↑.*↓.*nav/);
-});
-
-function lastDetailLine(world: BoardWorld): number {
-  const numbers = [...world.component!.render(100).join("\n").matchAll(/DETAIL-LINE-(\d+)/g)].map((match) => Number(match[1]));
-  return Math.max(0, ...numbers);
-}
-
-When("the developer scrolls the details down", function (this: BoardWorld) {
-  assert.ok(this.component);
-  this.lastVisibleBeforeScroll = lastDetailLine(this);
-  this.component.handleInput("j");
-});
-
-Then("the board shows the beginning of the details", function (this: BoardWorld) {
-  assert.ok(this.component);
-  assert.ok(this.component.render(100).join("\n").includes("DETAIL-LINE-1"));
-});
-
-Then("the board does not show the end of the details", function (this: BoardWorld) {
-  assert.ok(this.component);
-  assert.ok(!this.component.render(100).join("\n").includes("DETAIL-LINE-40"));
-});
-
-Then("the board shows a scroll indicator", function (this: BoardWorld) {
-  assert.ok(this.component);
-  assert.match(this.component.render(100).join("\n"), /Showing 1-18 of \d+ lines/);
-});
-
-Then("the board shows more of the details", function (this: BoardWorld) {
-  assert.ok(this.component);
-  assert.ok(lastDetailLine(this) > (this.lastVisibleBeforeScroll ?? 0), "expected a further detail line");
-});
-
-Then("the scroll indicator updates", function (this: BoardWorld) {
-  assert.ok(this.component);
-  assert.match(this.component.render(100).join("\n"), /Showing 2-19 of \d+ lines/);
-});
-
-Then("the board shows no scroll indicator", function (this: BoardWorld) {
-  assert.ok(this.component);
-  assert.doesNotMatch(this.component.render(100).join("\n"), /Showing \d+-\d+ of \d+ lines/);
-});
-
 Then("the board shows a {string} count of {int}", function (this: BoardWorld, label: string, count: number) {
-  assert.ok(this.component);
-  const text = this.component.render(100).join("\n");
   const icon = sectionIcon(label);
-  assert.ok(text.includes(`${icon} ${label} ${count}`), `expected summary to include "${icon} ${label} ${count}"`);
+  assert.ok(rendered(this).includes(`${icon} ${label} ${count}`), `expected summary to include "${icon} ${label} ${count}"`);
 });
 
-Then("the board is visible", function (this: BoardWorld) {
-  assert.ok(this.component);
-  const lines = this.component.render(100).join("\n");
-  assert.match(lines, /Task Ledger Board/);
+Then("the board stays open", function (this: BoardWorld) {
+  assert.equal(this.closed, false);
 });
 
-Then("the board has a rounded top border with a centered title", function (this: BoardWorld) {
-  assert.ok(this.component);
-  const topLine = this.component.render(BOARD_RENDER_WIDTH)[0];
-  assert.match(topLine, /╭/);
-  assert.match(topLine, /╮/);
-  assert.match(topLine, /─/);
-  assert.match(topLine, /Task Ledger Board/);
+Then("the board does not show {string}", function (this: BoardWorld, text: string) {
+  assert.ok(!rendered(this).includes(text));
 });
 
-Then("the board has a rounded bottom border line", function (this: BoardWorld) {
-  assert.ok(this.component);
-  const lines = this.component.render(BOARD_RENDER_WIDTH);
-  const bottomLine = lines[lines.length - 1];
-  assert.match(bottomLine, /╰/);
-  assert.match(bottomLine, /╯/);
-  assert.match(bottomLine, /─/);
+Then("the details show {string}", function (this: BoardWorld, text: string) {
+  assert.ok(rendered(this).includes(text), `expected the details to show "${text}"`);
 });
 
-Then("the task rows are framed with vertical border characters and inner padding", function (this: BoardWorld) {
-  assert.ok(this.component);
-  const lines = this.component.render(BOARD_RENDER_WIDTH);
-  const taskLines = lines.filter((l: string) => /task-[a-z0-9-]+/.test(l) && !l.includes("Task Ledger Board"));
-  assert.ok(taskLines.length > 0, "expected at least one task row");
-  for (const line of taskLines) {
-    assert.match(line, /^│ /, "task row should start with vertical border and padding");
-    assert.match(line, / │$/, "task row should end with padding and vertical border");
-  }
+Then("the details do not show {string}", function (this: BoardWorld, text: string) {
+  assert.ok(!rendered(this).includes(text), `expected the details not to show "${text}"`);
 });
 
-Then("the selected task row uses a compact pointer", function (this: BoardWorld) {
-  assert.ok(this.component);
-  const lines = this.component.render(BOARD_RENDER_WIDTH);
-  const selected = lines.find((line) => line.includes("▸") && line.includes("task-borders"));
-  assert.ok(selected, "expected selected row to use compact pointer");
+Then("the details scroll indicator reads {string}", function (this: BoardWorld, text: string) {
+  assert.match(rendered(this), new RegExp(`│ ${text} +│`));
+});
+
+Then("the details show no scroll indicator", function (this: BoardWorld) {
+  assert.doesNotMatch(rendered(this), /Showing \d+-\d+ of \d+ lines/);
 });
 
 After({ tags: "@tl-board" }, function (this: BoardWorld) {

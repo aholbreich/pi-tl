@@ -703,3 +703,16 @@ test("selected task with a wrapped title highlights every title line in the acce
 	assert.ok(rows[1].includes("<accent><b>see why a task waits before they start it</b></accent>"));
 	for (const row of rows) assert.doesNotMatch(row, /<success>/, "selected title must not keep its section color");
 });
+
+test("board is a rounded frame with a centered title, padded rows and a compact pointer", () => {
+	const c = createComponent({ sections: [section("Ready", "○", ["task-borders"])] });
+	const lines = c.render(80);
+	const top = lines[0];
+	const title = " Task Ledger Board - task-borders ";
+	assert.ok(top.startsWith("╭") && top.endsWith("╮"));
+	const left = top.indexOf(title) - 1, right = top.length - top.indexOf(title) - title.length - 1;
+	assert.ok(Math.abs(left - right) <= 1, `title is centered (${left} vs ${right})`);
+	assert.match(lines.at(-1), /^╰─+╯$/);
+	for (const line of lines.slice(1, -1)) assert.match(line, /^│ .* │$/, "inner rows are framed and padded");
+	assert.match(lines.find((line) => line.includes("task-borders") && !line.includes("Board")), /^│ ▸ ○ task-borders /);
+});
