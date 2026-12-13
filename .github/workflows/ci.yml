@@ -9,7 +9,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -20,13 +20,13 @@ jobs:
     # The extension never runs tl; this job keeps it compatible with ledgers the Go CLI writes.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: aholbreich/tl
           ref: bcda3fc85dd3a4b92518f64ab988bd18f76339b8 # 0.12.0
