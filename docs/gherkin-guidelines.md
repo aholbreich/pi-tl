@@ -67,7 +67,7 @@ Feature files and step definitions use these terms and no synonyms:
 | agent | The coding agent in the Pi session; it acts through the `tl_*` tools. | assistant, model, LLM |
 | task ledger | The `.tl/` store of tasks and events. Introduce it as "a task ledger"; later steps may say "the ledger". | task ledger repository, tl repo |
 | repository | The developer's working directory tree that may contain a task ledger. | project, workspace |
-| board | The full panel opened with `/tl` or Alt+L to browse and act on tasks. | board overlay, task ledger board overlay |
+| board | The full panel opened with `/tl-board` or Alt+L to browse and act on tasks. | board overlay, task ledger board overlay |
 | task summary | The widget above the editor that lists tasks and shows the action legend for the top task. | overlay, task ledger overlay, action overlay, summary overlay |
 | footer status | The short `tl: ...` text in Pi's footer. | status bar, status widget |
 | the tl CLI is not installed | No usable `tl` command; the extension must still work. | unavailable, not on the PATH |

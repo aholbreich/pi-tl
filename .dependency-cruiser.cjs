@@ -1,4 +1,4 @@
-// Layer rules from docs/architecture.md. Imports point inward; type-only imports count as well.
+// Layer rules described in docs/architecture.md. Imports point inward; type-only imports count as well.
 // domain <- application <- (pi | infrastructure); only src/index.ts wires pi and infrastructure together.
 const NODE_BUILTIN = '^(node:)?(fs|fs/promises|path|os|child_process|process|stream|events|url|util|crypto|worker_threads|net|http|https)$';
 
