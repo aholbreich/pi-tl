@@ -19,6 +19,7 @@ function task(overrides = {}) {
 		priority: "medium",
 		references: [],
 		body: "Body",
+		description: "Body",
 		...overrides,
 	};
 }
@@ -117,18 +118,18 @@ function editKinds(edits) {
 
 test("availableEdits offers resolve, note and priority for a pending task", () => {
 	const edits = availableEdits(task({ status: "pending_human", pending: { question: "Which provider?", requester: SELF } }), SESSION_ID, NOW);
-	assert.deepEqual(editKinds(edits), ["resolve", "append-note", "change-priority"]);
+	assert.deepEqual(editKinds(edits), ["resolve", "edit-body", "append-note", "change-priority"]);
 	assert.equal(edits[0].question, "Which provider?");
 });
 
 test("availableEdits omits claim-guarded edits when another actor holds the claim", () => {
 	const edits = availableEdits(task({ status: "in_progress", claim: { actor: OTHER, expires_at: "2099-01-01T00:00:00Z" } }), SESSION_ID, NOW);
-	assert.deepEqual(editKinds(edits), ["append-note", "change-priority", "block"]);
+	assert.deepEqual(editKinds(edits), ["edit-body", "append-note", "change-priority", "block"]);
 });
 
 test("availableEdits offers close and release when this session holds the claim", () => {
 	const edits = availableEdits(task({ status: "in_progress", claim: { actor: SELF, expires_at: "2099-01-01T00:00:00Z" } }), SESSION_ID, NOW);
-	assert.deepEqual(editKinds(edits), ["append-note", "change-priority", "close", "block", "release"]);
+	assert.deepEqual(editKinds(edits), ["edit-body", "append-note", "change-priority", "close", "block", "release"]);
 	assert.equal(edits.find((edit) => edit.kind === "close").actor, SELF);
 });
 
@@ -146,11 +147,15 @@ test("edit change builders run the matching ledger mutation with the collected v
 		block: async (id, options) => calls.push(["block", id, options]),
 	};
 
+	const body = operations.find((edit) => edit.kind === "edit-body");
 	const note = operations.find((edit) => edit.kind === "append-note");
 	const priority = operations.find((edit) => edit.kind === "change-priority");
 	const close = operations.find((edit) => edit.kind === "close");
 	const block = operations.find((edit) => edit.kind === "block");
 
+	assert.equal(body.change(undefined), undefined);
+	assert.equal(body.change(` ${body.description} `), undefined);
+	await body.change("New body")(ledger, "human");
 	assert.equal(note.change("  "), undefined);
 	await note.change(" hello ")(ledger, "human");
 	assert.equal(priority.change("medium"), undefined);
@@ -160,6 +165,7 @@ test("edit change builders run the matching ledger mutation with the collected v
 	await block.change("stuck")(ledger, "human");
 
 	assert.deepEqual(calls, [
+		["refine", "task-a", { actor: "human", description: "New body" }],
 		["appendNote", "task-a", { actor: "human", message: "hello" }],
 		["refine", "task-a", { actor: "human", priority: "high" }],
 		["close", "task-a", { actor: "human" }],

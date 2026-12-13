@@ -11,6 +11,10 @@ export const PANEL_CHROME_WIDTH = 4;
 
 const SEPARATOR = " · ";
 const PANEL_BACKGROUND = "customMessageBg";
+/** Details hints per row; the columns of one row line up with those of the others. */
+const DETAILS_HINT_COLUMNS = 5;
+/** Statuses in which a task cannot be picked up for implementation right now. */
+const NOT_IMPLEMENTABLE_STATUSES: ReadonlySet<unknown> = new Set(["done", "cancelled", "pending_human", "blocked"]);
 
 type KeyHint = { k: string; d: string };
 type Segment = { text: string; color: TaskVisualColor };
@@ -152,23 +156,37 @@ function panelBackgroundAnsi(theme: Theme): string {
 }
 
 function keyHints(state: BoardState): KeyHint[][] {
-	if (state.isShowingDetails) {
-		const first: KeyHint[] = state.canAnswer
-			? [{ k: "a", d: "answer" }, { k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }]
-			: [{ k: "esc/b", d: "back" }, { k: "e", d: "edit" }, { k: "c", d: "cancel" }, { k: "x", d: "remove" }, { k: "i", d: "impl" }];
-		const second: KeyHint[] = state.canAnswer
-			? [{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }, { k: "h", d: "history" }]
-			: [{ k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }, { k: "h", d: "history" }];
-		return [
-			first,
-			second,
-		];
-	}
+	if (state.isShowingDetails) return chunk(detailsKeyHints(state), DETAILS_HINT_COLUMNS);
 	const toggleHint = state.isShowingAll ? "focused" : "show all";
 	return [
 		[{ k: "esc", d: "close" }, { k: "↑/↓", d: "nav" }, { k: "enter", d: "detail" }, { k: "a", d: toggleHint }],
 		[{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }],
 	];
+}
+
+/** Only the keys that do something for the open task's status. */
+function detailsKeyHints(state: BoardState): KeyHint[] {
+	const status = state.selected?.task.status;
+	const isFinal = status === "done" || status === "cancelled";
+	const hints: Array<KeyHint | false> = [
+		state.canAnswer && { k: "a", d: "answer" },
+		{ k: "esc/b", d: "back" },
+		!isFinal && { k: "e", d: "edit body" },
+		!isFinal && { k: "o", d: "actions" },
+		!isFinal && { k: "c", d: "cancel" },
+		status === "cancelled" && { k: "x", d: "remove" },
+		!NOT_IMPLEMENTABLE_STATUSES.has(status) && { k: "i", d: "impl" },
+		{ k: "r", d: "refine" },
+		{ k: "v", d: "review" },
+		{ k: "p", d: "plan" },
+		{ k: "h", d: "history" },
+		state.hasReferences && { k: "tab", d: "refs" },
+	];
+	return hints.filter((hint): hint is KeyHint => hint !== false);
+}
+
+function chunk<T>(items: readonly T[], size: number): T[][] {
+	return Array.from({ length: Math.ceil(items.length / size) }, (_, row) => items.slice(row * size, (row + 1) * size));
 }
 
 function keyHintLines(panel: Panel, theme: Theme, rows: KeyHint[][]): string[] {

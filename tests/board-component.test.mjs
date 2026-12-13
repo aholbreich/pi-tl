@@ -186,14 +186,44 @@ test("details mode shows loaded content after async resolve", async () => {
 	assert.match(renderLines(c), /t1 full details here/);
 });
 
-test("details mode help line shows back and lifecycle hints", async () => {
-	const c = createComponent({ sections: [section("Ready", "○", ["t1"])] });
+/** Open the details of the only task, which has the given status. */
+async function detailsHints(status, details = async () => "(no details)") {
+	const sections = [{ label: "Ready", icon: "○", args: [], tasks: [task("t1", { status })] }];
+	const c = createComponent({ sections, loadDetails: details });
 	c.handleInput("\r");
 	await setImmediate();
-	const lines = renderLines(c);
-	assert.match(lines, /back/);
-	assert.match(lines, /cancel/);
-	assert.match(lines, /remove/);
+	return renderLines(c).split("\n").slice(-4, -1);
+}
+
+test("details mode help line shows back, body edit, actions and cancel hints for an open task", async () => {
+	const hints = (await detailsHints("open")).join("\n");
+	for (const hint of ["esc/b back", "e edit body", "o actions", "c cancel", "i impl"]) assert.ok(hints.includes(hint), hint);
+	assert.ok(!hints.includes("x remove"));
+});
+
+test("details hints lay out in aligned columns", async () => {
+	const [first, second] = await detailsHints("open");
+	assert.equal(first.indexOf("e edit body"), second.indexOf("v review"));
+});
+
+test("details hints leave out what a done or cancelled task cannot do", async () => {
+	const done = (await detailsHints("done")).join("\n");
+	for (const hint of ["c cancel", "x remove", "i impl", "e edit body", "o actions"]) assert.ok(!done.includes(hint), hint);
+	const cancelled = (await detailsHints("cancelled")).join("\n");
+	assert.ok(cancelled.includes("x remove"));
+	assert.ok(!cancelled.includes("c cancel"));
+});
+
+test("details hints leave out implementing a blocked or pending task", async () => {
+	for (const status of ["blocked", "pending_human"]) assert.ok(!(await detailsHints(status)).join("\n").includes("i impl"), status);
+});
+
+test("details hints offer tab only for a task with references", async () => {
+	const withDetails = (references) => async () => ({
+		task: { ...task("t1"), references, body: "", description: "" }, events: [], dependencyStatuses: new Map(),
+	});
+	assert.ok((await detailsHints("open", withDetails(["docs/a.md"]))).join("\n").includes("tab refs"));
+	assert.ok(!(await detailsHints("open", withDetails([]))).join("\n").includes("tab refs"));
 });
 
 // ---------------------------------------------------------------------------
@@ -491,7 +521,19 @@ test("\"x\" in details dispatches remove action via done", async () => {
 	assert.deepEqual(selection, { action: "remove", id: "t1" });
 });
 
-test("\"e\" in details dispatches edit action via done", async () => {
+test("\"o\" in details dispatches the actions menu via done", async () => {
+	let selection;
+	const c = createComponent({
+		sections: [section("Ready", "○", ["t1"])],
+		done: (r) => { selection = r; },
+	});
+	c.handleInput("\r");
+	await setImmediate();
+	c.handleInput("o");
+	assert.deepEqual(selection, { action: "edit", id: "t1" });
+});
+
+test("\"e\" in details dispatches the body edit via done", async () => {
 	let selection;
 	const c = createComponent({
 		sections: [section("Ready", "○", ["t1"])],
@@ -500,7 +542,7 @@ test("\"e\" in details dispatches edit action via done", async () => {
 	c.handleInput("\r");
 	await setImmediate();
 	c.handleInput("e");
-	assert.deepEqual(selection, { action: "edit", id: "t1" });
+	assert.deepEqual(selection, { action: "edit-body", id: "t1" });
 });
 
 test("\"e\" in the list does not dispatch an edit", () => {
@@ -690,4 +732,19 @@ test("board is a rounded frame with a centered title, padded rows and a compact 
 	assert.match(lines.at(-1), /^╰─+╯$/);
 	for (const line of lines.slice(1, -1)) assert.match(line, /^│ .* │$/, "inner rows are framed and padded");
 	assert.match(lines.find((line) => line.includes("task-borders") && !line.includes("Board")), /^│ ▸ ○ task-borders /);
+});
+
+test("tab in details expands the references one per line and tab again collapses them", async () => {
+	const references = Array.from({ length: 6 }, (_, i) => `docs/release/checklist-step-${i + 1}.md`);
+	const loadDetails = async () => ({
+		task: { ...task("t1"), references, body: "", description: "" }, events: [], dependencyStatuses: new Map(),
+	});
+	const c = createComponent({ sections: [section("Ready", "○", ["t1"])], loadDetails });
+	c.handleInput("\r");
+	await setImmediate();
+	assert.doesNotMatch(renderLines(c), /checklist-step-6/);
+	c.handleInput("\t");
+	assert.match(renderLines(c), /checklist-step-6/);
+	c.handleInput("\t");
+	assert.doesNotMatch(renderLines(c), /checklist-step-6/);
 });

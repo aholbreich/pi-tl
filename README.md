@@ -70,7 +70,9 @@ tasks, blocked, pending and expired claims. Press `a` to include done and cancel
 | `a` | Switch between the focused view and all tasks |
 | `h` | In details: show or hide the task history at the end of the body |
 | `i` / `r` / `v` / `p` | Ask the agent to implement, refine, review or plan the task (`i` claims it first) |
-| `e` | In details: answer a question, add a note, change priority, close, block, unblock or release |
+| `e` | In details: edit the task body in the editor |
+| `o` | In details: open the actions menu: answer a question, add a note, change priority, close, block, unblock or release |
+| `Tab` | In details: list every reference on its own line, or fold them again |
 | `c` / `x` | In details: cancel the task, or remove a cancelled one. Both ask for confirmation and a reason |
 | `Esc`, `q` or `b` | Go back to the list. `Esc` or `q` in the list closes the board |
 

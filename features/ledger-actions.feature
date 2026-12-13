@@ -40,6 +40,18 @@ Feature: Managing tasks from the board
     Then the task "task-login" is open again
     And the developer was not shown the edit menu
 
+  Scenario: The developer edits a task's body from its details
+    Given the ready task "task-login" exists
+    When the developer edits the body of "task-login" to "Sign in with Keycloak" from its details on the board
+    Then the editor was opened with the body "task-login full details"
+    And the task "task-login" has the description "Sign in with Keycloak"
+    And the developer was not shown the edit menu
+
+  Scenario: Leaving the body editor without text keeps the body
+    Given the ready task "task-login" exists
+    When the developer leaves the body editor of "task-login" empty-handed
+    Then the task "task-login" has the description "task-login full details"
+
   Scenario: The developer closes a task from the board after confirming
     Given the ready task "task-login" exists
     When the developer closes "task-login" on the board

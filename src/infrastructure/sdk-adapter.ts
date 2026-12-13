@@ -43,7 +43,7 @@ async function read<T>(query: () => Promise<T>): Promise<T> {
 function taskData(task: SdkTask): Task {
 	return {
 		id: task.id, title: task.title, status: task.status, priority: task.priority,
-		references: [...task.references], body: task.body,
+		references: [...task.references], body: task.body, description: task.description,
 		...(task.type !== undefined ? { type: task.type } : {}),
 		...(task.depends_on !== undefined ? { depends_on: [...task.depends_on] } : {}),
 		...(task.tags !== undefined ? { tags: [...task.tags] } : {}),

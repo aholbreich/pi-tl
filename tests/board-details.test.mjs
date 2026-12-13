@@ -8,14 +8,14 @@ const { formatTask } = loadTlModule("pi/shared/task-details.ts");
 function task(overrides = {}) {
 	return {
 		id: "task-release", title: "Publish the release", status: "open", priority: "high", type: "task",
-		tags: ["release"], depends_on: [], references: [], body: "\n## Description\n\nTag it\n", ...overrides,
+		tags: ["release"], depends_on: [], references: [], body: "\n## Description\n\nTag it\n", description: "Tag it", ...overrides,
 	};
 }
 
 const text = (line) => line.map((segment) => segment.text).join("");
 
-function layout(overrides, width = 76, statuses = new Map(), events = [], showHistory = false) {
-	return detailsLayout({ task: task(overrides), events, dependencyStatuses: statuses }, width, showHistory);
+function layout(overrides, width = 76, statuses = new Map(), events = [], showHistory = false, expandReferences = false) {
+	return detailsLayout({ task: task(overrides), events, dependencyStatuses: statuses }, width, { showHistory, expandReferences });
 }
 
 /** All lines as the board shows them: metadata, rule, question box, body. */
@@ -139,8 +139,26 @@ test("board details show the history at the end of the body only when asked", ()
 	assert.deepEqual(body.slice(-3), ["History", "", "• 2026-01-01T10:00:00Z created by alice"]);
 });
 
+test("expanded references list one path per line in the header", () => {
+	const references = ["docs/a.md", "features/b.feature", "https://example.com/c"];
+	const { metadata } = detailsLayout({ task: task({ references }), events: [], dependencyStatuses: new Map() }, 76, { showHistory: false, expandReferences: true });
+	assert.deepEqual(metadata.slice(1).map(text), ["⧉ refs   docs/a.md", "         ◆ features/b.feature", "         https://example.com/c"]);
+});
+
+test("expanded references are cut after eight with a count of the rest", () => {
+	const references = Array.from({ length: 10 }, (_, i) => `docs/${i}.md`);
+	const { metadata } = detailsLayout({ task: task({ references }), events: [], dependencyStatuses: new Map() }, 76, { showHistory: false, expandReferences: true });
+	assert.equal(metadata.length, 1 + 8 + 1);
+	assert.equal(text(metadata.at(-1)), "         +2 more");
+});
+
+test("expanded references also replace the reference count on a narrow width", () => {
+	const { metadata } = detailsLayout({ task: task({ references: ["docs/a.md", "docs/b.md"] }), events: [], dependencyStatuses: new Map() }, 40, { showHistory: false, expandReferences: true });
+	assert.deepEqual(metadata.slice(1).map(text), ["⧉ refs   docs/a.md", "         docs/b.md"]);
+});
+
 test("a plain message has no header", () => {
-	const { metadata, question, body } = detailsLayout("tl timed out", 76, false);
+	const { metadata, question, body } = detailsLayout("tl timed out", 76, { showHistory: false, expandReferences: false });
 	assert.deepEqual([metadata, question, body.map(text)], [[], [], ["tl timed out"]]);
 });
 

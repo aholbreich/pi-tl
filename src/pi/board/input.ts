@@ -118,6 +118,9 @@ const ESCAPE_RE = /^\x1b$|^\x1b\[27(?:;1)?u$|^\x1b\[27;1;27~$/;
 /** Enter/Return across legacy and Kitty CSI-u. */
 const ENTER_RE = /^[\r\n]$|^\x1b\[13(?:;1)?u$/;
 
+/** Tab across legacy and Kitty CSI-u. */
+const TAB_RE = /^\t$|^\x1b\[9(?:;1)?u$/;
+
 /** Up arrow across legacy CSI, SS3, and Kitty arrow shorthand.
  *  Does NOT cover the full CSI-u encoding (\x1b[57419u) because Pi TUI
  *  emits the shorthand \x1b[1;<mod>A form for arrows. */
@@ -138,6 +141,11 @@ export function isEscape(data: string): boolean {
 /** True when `data` represents the Enter/Return key in any terminal protocol. */
 export function isEnter(data: string): boolean {
 	return ENTER_RE.test(data);
+}
+
+/** True when `data` represents the Tab key in any terminal protocol. */
+export function isTab(data: string): boolean {
+	return TAB_RE.test(data);
 }
 
 /** True when `data` represents the Up arrow key in any terminal protocol. */

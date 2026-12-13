@@ -26,7 +26,10 @@ export interface Task {
 	readonly references: readonly string[];
 	readonly claim?: { readonly actor: string | null; readonly expires_at: string | null };
 	readonly pending?: { readonly question: string; readonly requester: string };
+	/** Full task document below the front matter: description, notes and further sections. */
 	readonly body: string;
+	/** Only the "Description" section of the body, as `refine` accepts it. */
+	readonly description: string;
 }
 
 /** Expired claims can be claimable without being open Ready work. */

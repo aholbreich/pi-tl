@@ -1,6 +1,6 @@
 import { ledgerErrorMessage } from "../../application/ledger-errors.js";
 import { isClosedSection, type BoardSection, type SectionLabel } from "../../domain/sections.js";
-import { isArrowDown, isArrowUp, isEnter, isEscape } from "./input.js";
+import { isArrowDown, isArrowUp, isEnter, isEscape, isTab } from "./input.js";
 import type { LifecycleAction, WorkflowAction } from "../../domain/actions.js";
 import type { TaskSummary } from "../../domain/task.js";
 import type { DetailLine } from "./detail-line.js";
@@ -36,6 +36,11 @@ const WORKFLOW_KEYS: ReadonlyMap<string, WorkflowAction> = new Map([
 	["i", "implement"], ["r", "refine"], ["v", "review"], ["p", "plan"],
 ]);
 
+/** Details keys that hand the open task to the command: "o" opens the menu of all edits, "e" edits the body directly. */
+const DETAILS_ACTION_KEYS: ReadonlyMap<string, LifecycleAction> = new Map([
+	["c", "cancel"], ["x", "remove"], ["e", "edit-body"], ["o", "edit"],
+]);
+
 export function boardEntries(sections: BoardSection[]): BoardEntry[] {
 	return sections.flatMap(({ label, tasks }) =>
 		tasks.flatMap((task) => typeof task.id === "string" && task.id ? [{ section: label, id: task.id, task }] : []),
@@ -55,6 +60,7 @@ export class BoardState {
 	private detailsLoading = false;
 	private detailsOffset = 0;
 	private showHistory = false;
+	private expandReferences = false;
 
 	constructor(
 		readonly sections: BoardSection[],
@@ -84,6 +90,11 @@ export class BoardState {
 	/** The open task waits for the developer's answer. */
 	get canAnswer(): boolean {
 		return this.isShowingDetails && this.selected?.task.status === "pending_human";
+	}
+
+	/** The open task has references that tab can list one per line. */
+	get hasReferences(): boolean {
+		return typeof this.detailsContent !== "string" && this.detailsContent.task.references.length > 0;
 	}
 
 	get selected(): BoardEntry | undefined {
@@ -121,12 +132,15 @@ export class BoardState {
 
 	/** Handle keys specific to the details view; returns false for keys shared with the list. */
 	private handleDetailsInput(data: string): boolean {
+		const action = DETAILS_ACTION_KEYS.get(data);
+		if (action) {
+			this.finish(action);
+			return true;
+		}
 		if (data === "b") this.backToList();
-		else if (data === "c") this.finish("cancel");
-		else if (data === "x") this.finish("remove");
-		else if (data === "e") this.finish("edit");
 		else if (data === "a" && this.canAnswer) this.finish("answer");
 		else if (data === "h") this.toggleHistory();
+		else if (isTab(data)) this.toggleReferences();
 		else if (isArrowUp(data) || data === "k") this.scrollDetails(-1);
 		else if (isArrowDown(data) || data === "j") this.scrollDetails(1);
 		else return false;
@@ -147,7 +161,7 @@ export class BoardState {
 	}
 
 	private detailLayout(): DetailsLayout {
-		return detailsLayout(this.detailsContent, this.detailsWidth, this.showHistory);
+		return detailsLayout(this.detailsContent, this.detailsWidth, { showHistory: this.showHistory, expandReferences: this.expandReferences });
 	}
 
 	private toggleShowAll(): void {
@@ -178,12 +192,19 @@ export class BoardState {
 		this.scrollDetails(0);
 	}
 
+	private toggleReferences(): void {
+		this.expandReferences = !this.expandReferences;
+		// The taller header leaves the body less room, so the offset may need to move.
+		this.scrollDetails(0);
+	}
+
 	private async showDetails(): Promise<void> {
 		const id = this.selected?.id;
 		if (id === undefined) return;
 		this.detailsTaskId = id;
 		this.detailsOffset = 0;
 		this.showHistory = false;
+		this.expandReferences = false;
 		this.detailsLoading = true;
 		this.detailsContent = "Loading task details…";
 		this.callbacks.requestRender();

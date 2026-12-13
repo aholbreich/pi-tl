@@ -31,7 +31,7 @@ async function openBoardAndHandleSelection(
 		if (!selection) return;
 		const { action, id } = selection;
 
-		if (action === "edit" || action === "answer") {
+		if (action === "edit" || action === "edit-body" || action === "answer") {
 			if (await editTask(ledger, ctx, id, editKind(action))) await onLedgerChanged?.(ctx);
 			continue;
 		}
@@ -55,7 +55,8 @@ async function openBoardAndHandleSelection(
 	}
 }
 
-/** "answer" goes straight to the resolve form; "edit" shows the menu of all edits. */
-function editKind(action: "edit" | "answer"): "resolve" | undefined {
-	return action === "answer" ? "resolve" : undefined;
+/** "answer" and "edit-body" go straight to their form; "edit" shows the menu of all edits. */
+function editKind(action: "edit" | "edit-body" | "answer"): "resolve" | "edit-body" | undefined {
+	if (action === "answer") return "resolve";
+	return action === "edit-body" ? action : undefined;
 }

@@ -7,6 +7,7 @@ export type EditChange = (ledger: Ledger, actor: string) => Promise<unknown>;
 
 export type EditOperation =
 	| { kind: "resolve"; actor: string; question: string; change: (message: string | undefined) => EditChange | undefined }
+	| { kind: "edit-body"; actor: string; description: string; change: (description: string | undefined) => EditChange | undefined }
 	| { kind: "append-note"; actor: string; change: (message: string | undefined) => EditChange | undefined }
 	| { kind: "change-priority"; actor: string; change: (priority: Priority) => EditChange | undefined }
 	| { kind: "close"; actor: string; change: (confirmed: boolean) => EditChange | undefined }
@@ -30,18 +31,13 @@ export function availableEdits(task: Task, sessionId: string, now: number): Edit
 	}
 
 	if (!FINAL_TASK_STATUSES.has(task.status)) {
+		edits.push(editBodyOperation(task));
 		edits.push({
 			kind: "append-note",
 			actor: HUMAN_ACTOR,
 			change: textChange((message) => (ledger, actor) => ledger.appendNote(id, { actor, message })),
 		});
-		edits.push({
-			kind: "change-priority",
-			actor: HUMAN_ACTOR,
-			change: (priority) => priority === task.priority
-				? undefined
-				: (ledger, actor) => ledger.refine(id, { actor, priority }),
-		});
+		edits.push(changePriorityOperation(task));
 	}
 
 	if (ACTIVE_TASK_STATUSES.has(task.status)) {
@@ -76,6 +72,28 @@ export function availableEdits(task: Task, sessionId: string, now: number): Edit
 	}
 
 	return edits;
+}
+
+function changePriorityOperation(task: Task): EditOperation {
+	return {
+		kind: "change-priority",
+		actor: HUMAN_ACTOR,
+		change: (priority) => priority === task.priority
+			? undefined
+			: (ledger, actor) => ledger.refine(task.id, { actor, priority }),
+	};
+}
+
+function editBodyOperation(task: Task): EditOperation {
+	return {
+		kind: "edit-body",
+		actor: HUMAN_ACTOR,
+		description: task.description,
+		// A cancelled editor gives undefined; an emptied one clears the description.
+		change: (description) => description === undefined || description.trim() === task.description.trim()
+			? undefined
+			: (ledger, actor) => ledger.refine(task.id, { actor, description }),
+	};
 }
 
 /** Record one collected edit as `actor`; the change decides which ledger mutation runs. */

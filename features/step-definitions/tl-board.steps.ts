@@ -264,6 +264,10 @@ When("the developer toggles the task history", function (this: BoardWorld) {
   board(this).handleInput("h");
 });
 
+When("the developer toggles the references", function (this: BoardWorld) {
+  board(this).handleInput("\t");
+});
+
 When("the developer leaves the details", function (this: BoardWorld) {
   // "q" closes the board from the list, so it is the key that must not close it here.
   board(this).handleInput("q");

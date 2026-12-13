@@ -17,7 +17,7 @@ the agent. The extension runs no processes.
   - `Alt+I` and the board's `i` claim the task for the session before asking the agent. If the claim is rejected, nothing is
     sent to the agent.
 - **Board.**
-  - In task details, `e` lets you answer a pending question, add a note, change priority, close, block, unblock or release.
+  - In task details, `o` opens the actions menu (`e` edits the task body): answer a pending question, add a note, change priority, close, block, unblock or release.
   - Details show the task's history, pending question, tags and claim expiry.
   - Close, release and cancel need the claim holder: you can act on unclaimed tasks and on tasks this session's agent holds, but
     not on tasks someone else holds.

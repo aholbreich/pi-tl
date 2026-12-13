@@ -16,6 +16,8 @@ const SHORT_ACTOR_ID = 8;
 /** A claim that runs out within this time is shown as a warning. */
 const CLAIM_WARNING_MS = 15 * 60 * 1000;
 /** Labels of the relation lines, padded to one width so their values line up. */
+/** An expanded reference list shows at most this many lines. */
+const MAX_EXPANDED_REFERENCES = 8;
 const NEEDS_LABEL = "⇠ needs  ";
 const REFS_LABEL = "⧉ refs   ";
 /** Theme roles tags are coloured with; a tag always gets the same one. */
@@ -42,6 +44,9 @@ const STATUS_STYLES: Record<string, StatusStyle> = {
 	cancelled: { icon: "✗", color: "dim" },
 };
 
+/** What the developer toggled in the details: the history below the description, one reference per line. */
+export type DetailsView = { showHistory: boolean; expandReferences: boolean };
+
 /** Task details as display lines: the fixed header (metadata, then the pending question) and the scrollable body. */
 export type DetailsLayout = { metadata: DetailLine[]; question: DetailLine[]; body: DetailLine[] };
 
@@ -51,13 +56,13 @@ export type DetailsLayout = { metadata: DetailLine[]; question: DetailLine[]; bo
  * only the pending question, description and history wrap. A plain message
  * has no header.
  */
-export function detailsLayout(content: DetailsContent, width: number, showHistory: boolean, now = Date.now()): DetailsLayout {
+export function detailsLayout(content: DetailsContent, width: number, view: DetailsView, now = Date.now()): DetailsLayout {
 	if (typeof content === "string") return { metadata: [], question: [], body: plainLines(content, width) };
 	const { task, events, dependencyStatuses } = content;
 	const description = task.body.replace(/^\r?\n/, "").trimEnd();
-	const body = showHistory ? `${description}\n\n${formatHistory(events)}` : description;
+	const body = view.showHistory ? `${description}\n\n${formatHistory(events)}` : description;
 	return {
-		metadata: metadataLines(task, dependencyStatuses, width, now),
+		metadata: metadataLines(task, dependencyStatuses, width, now, view.expandReferences),
 		question: questionLines(task, width),
 		body: markdownLines(body, width),
 	};
@@ -80,25 +85,38 @@ function plainLines(text: string, width: number): DetailLine[] {
 	return text.split(/\r?\n/).flatMap((line) => line === "" ? [[]] : wrapText(line, width).map((chunk) => [{ text: chunk, color: "text" as const }]));
 }
 
-function metadataLines(task: Task, statuses: ReadonlyMap<string, string>, width: number, now: number): DetailLine[] {
+function metadataLines(task: Task, statuses: ReadonlyMap<string, string>, width: number, now: number, expandReferences: boolean): DetailLine[] {
 	const lines = [spread(factSegments(task), claimSegment(task.claim, now), width)];
 	const dependencies = task.depends_on ?? [];
+	const references = task.references;
 	if (width < NARROW_DETAILS_WIDTH) {
-		const counts = countSegments(dependencies, statuses, task.references.length);
+		const counts = countSegments(dependencies, statuses, expandReferences ? 0 : references.length);
 		if (counts.length) lines.push(cut(counts, width));
-		return lines;
-	}
-	if (dependencies.length) {
+	} else if (dependencies.length) {
 		const items = dependencies.map((id) => [dependencySegment(id, statuses.get(id))]);
 		lines.push(spread(fitList(NEEDS_LABEL, items, width - progressWidth(dependencies.length) - GAP.length), progressSegment(dependencies, statuses), width));
 	}
-	if (task.references.length) {
-		// Full paths first; when they do not all fit, file names alone show more of the list.
-		const full = fitList(REFS_LABEL, task.references.map((ref) => referenceSegments(ref, true)), width);
-		const shown = (line: DetailLine) => line.filter((segment) => segment.color === "mdLink").length;
-		const short = fitList(REFS_LABEL, task.references.map((ref) => referenceSegments(ref, false)), width);
-		lines.push(shown(short) > shown(full) ? short : full);
-	}
+	if (expandReferences) lines.push(...expandedReferenceLines(references, width));
+	else if (references.length && width >= NARROW_DETAILS_WIDTH) lines.push(referencesLine(references, width));
+	return lines;
+}
+
+/** Full paths first; when they do not all fit, file names alone show more of the list. */
+function referencesLine(references: readonly string[], width: number): DetailLine {
+	const full = fitList(REFS_LABEL, references.map((ref) => referenceSegments(ref, true)), width);
+	const shown = (line: DetailLine) => line.filter((segment) => segment.color === "mdLink").length;
+	const short = fitList(REFS_LABEL, references.map((ref) => referenceSegments(ref, false)), width);
+	return shown(short) > shown(full) ? short : full;
+}
+
+/** One reference per line under the "refs" label; a long list is cut so the description keeps room. */
+function expandedReferenceLines(references: readonly string[], width: number): DetailLine[] {
+	const lines = references.slice(0, MAX_EXPANDED_REFERENCES).map((ref, index): DetailLine => cut([
+		{ text: index === 0 ? REFS_LABEL : " ".repeat(REFS_LABEL.length), color: "dim" },
+		...referenceSegments(ref, true),
+	], width));
+	const hidden = references.length - MAX_EXPANDED_REFERENCES;
+	if (hidden > 0) lines.push([{ text: `${" ".repeat(REFS_LABEL.length)}+${hidden} more`, color: "dim" }]);
 	return lines;
 }
 

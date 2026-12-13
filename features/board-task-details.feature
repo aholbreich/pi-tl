@@ -85,6 +85,38 @@ Feature: Task details on the board
     And the developer toggles the task history
     Then the details do not show "created"
 
+  Scenario: The key hints of a done task leave out cancelling
+    Given a task ledger has the following tasks:
+      | id         | title       | status | priority |
+      | task-fetch | Fetch feeds | done   | high     |
+    And the developer has run "/tl-board"
+    When the developer opens the details of task "task-fetch"
+    Then the details show "h history"
+    And the details do not show "c cancel"
+    And the details do not show "e edit body"
+
+  Scenario: The key hints of an open task offer editing and cancelling
+    Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"
+    And the developer has run "/tl-board"
+    When the developer opens the details of task "task-keys"
+    Then the details show "e edit body"
+    And the details show "c cancel"
+    And the details do not show "x remove"
+
+  Scenario: Tab lists every reference on its own line
+    Given a task ledger has the ready task "task-release" with 3 prerequisites and 6 references
+    And the developer has opened the details of task "task-release"
+    Then the details do not show "docs/release/step-6.md"
+    When the developer toggles the references
+    Then the details show "docs/release/step-6.md"
+
+  Scenario: Tab collapses the references again
+    Given a task ledger has the ready task "task-release" with 3 prerequisites and 6 references
+    And the developer has opened the details of task "task-release"
+    When the developer toggles the references
+    And the developer toggles the references
+    Then the details do not show "docs/release/step-6.md"
+
   Scenario: Leaving the details returns to the task list
     Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"
     And the developer has opened the details of task "task-keys"

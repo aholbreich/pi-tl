@@ -56,58 +56,34 @@ export async function editTask(
 }
 
 function formFor(task: Task, operation: EditOperation): TaskEdit {
+	const form = (label: string, done: string, ask: TaskEdit["ask"]): TaskEdit => ({ label, actor: operation.actor, done, ask });
 	switch (operation.kind) {
 		case "resolve":
-			return {
-				label: `Answer: ${task.pending?.question ?? "pending question"}`,
-				actor: operation.actor,
-				done: `Answered ${task.id}; it is open again.`,
-				ask: async (ctx) => operation.change(await ctx.ui.input("Answer", operation.question)),
-			};
+			return form(
+				`Answer: ${task.pending?.question ?? "pending question"}`,
+				`Answered ${task.id}; it is open again.`,
+				async (ctx) => operation.change(await ctx.ui.input("Answer", operation.question)),
+			);
+		case "edit-body":
+			return form(
+				"Edit body",
+				`Updated the body of ${task.id}.`,
+				async (ctx) => operation.change(await ctx.ui.editor(`Body of ${task.id}`, operation.description)),
+			);
 		case "append-note":
-			return {
-				label: "Add note",
-				actor: operation.actor,
-				done: `Added a note to ${task.id}.`,
-				ask: async (ctx) => operation.change(await ctx.ui.input("Note", "")),
-			};
+			return form("Add note", `Added a note to ${task.id}.`, async (ctx) => operation.change(await ctx.ui.input("Note", "")));
 		case "change-priority":
-			return {
-				label: "Change priority",
-				actor: operation.actor,
-				done: `Changed the priority of ${task.id}.`,
-				ask: async (ctx) => {
-					const choice = await ctx.ui.select(`Priority of ${task.id} (now ${task.priority})`, ["high", "medium", "low"]);
-					return choice ? operation.change(choice as Priority) : undefined;
-				},
-			};
+			return form("Change priority", `Changed the priority of ${task.id}.`, async (ctx) => {
+				const choice = await ctx.ui.select(`Priority of ${task.id} (now ${task.priority})`, ["high", "medium", "low"]);
+				return choice ? operation.change(choice as Priority) : undefined;
+			});
 		case "close":
-			return {
-				label: "Close as done",
-				actor: operation.actor,
-				done: `Closed ${task.id}.`,
-				ask: async (ctx) => operation.change(await ctx.ui.confirm("Close task?", `Close ${task.id} as done?`)),
-			};
+			return form("Close as done", `Closed ${task.id}.`, async (ctx) => operation.change(await ctx.ui.confirm("Close task?", `Close ${task.id} as done?`)));
 		case "block":
-			return {
-				label: "Block",
-				actor: operation.actor,
-				done: `Blocked ${task.id}.`,
-				ask: async (ctx) => operation.change(await ctx.ui.input("Reason for blocking", "")),
-			};
+			return form("Block", `Blocked ${task.id}.`, async (ctx) => operation.change(await ctx.ui.input("Reason for blocking", "")));
 		case "unblock":
-			return {
-				label: "Unblock",
-				actor: operation.actor,
-				done: `Unblocked ${task.id}.`,
-				ask: async () => operation.change(),
-			};
+			return form("Unblock", `Unblocked ${task.id}.`, async () => operation.change());
 		case "release":
-			return {
-				label: "Release claim",
-				actor: operation.actor,
-				done: `Released ${task.id}.`,
-				ask: async () => operation.change(),
-			};
+			return form("Release claim", `Released ${task.id}.`, async () => operation.change());
 	}
 }

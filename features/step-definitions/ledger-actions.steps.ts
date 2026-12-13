@@ -16,7 +16,7 @@ const theme = {
 
 type Handler = (event: unknown, ctx: ExtensionContext) => Promise<void>;
 type Notification = { message: string; level: string };
-type BoardSelection = { action: "cancel" | "remove" | "edit" | "implement"; id: string } | undefined;
+type BoardSelection = { action: "cancel" | "remove" | "edit" | "edit-body" | "implement"; id: string } | undefined;
 type BoardFactory = (tui: { requestRender(): void }, theme: unknown, keys: unknown, done: (result: unknown) => void) => { render(width: number): string[]; handleInput(data: string): void };
 type WidgetFactory = (tui: { requestRender(): void }, theme: typeof theme) => { render(width: number): string[] };
 
@@ -36,6 +36,7 @@ interface ActionsWorld {
 		decision: { confirm: boolean; reason: string; choices: string[] };
 		details: string;
 		menus: Array<{ title: string; options: string[] }>;
+		editor: { prefilled: string[]; text: string | undefined };
 	};
 }
 
@@ -56,6 +57,7 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 		decision: { confirm: true, reason: "", choices: [] },
 		details: "",
 		menus: [],
+		editor: { prefilled: [], text: undefined },
 	};
 	const pi = {
 		on: (event: string, handler: Handler) => { if (event === "session_start") state.sessionStart = handler; },
@@ -81,6 +83,10 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 				return state.decision.confirm;
 			},
 			input: async () => state.decision.reason,
+			editor: async (_title: string, prefill: string) => {
+				state.editor.prefilled.push(prefill);
+				return state.editor.text;
+			},
 			// Each select answers with the next scripted choice; menus list the edits on offer.
 			select: async (title: string, options: string[]) => {
 				state.menus.push({ title, options });
@@ -160,9 +166,9 @@ When("the developer answers {string} for {string} on the board", async function 
 	await editOnBoard(this, id, { choices: ["Answer"], reason: answer });
 });
 
-When("the developer answers {string} for {string} from its details on the board", async function (this: ActionsWorld, answer: string, id: string) {
-	const state = actions(this);
-	state.decision = { confirm: true, reason: answer, choices: [] };
+/** Open the board, open the details of the only task, press `key` there and let the board command act on the selection. */
+async function pressInDetails(world: ActionsWorld, key: string) {
+	const state = actions(world);
 	let opened = 0;
 	(state.ctx.ui as unknown as { custom: (factory: BoardFactory) => Promise<unknown> }).custom = async (factory) => {
 		if (opened++) return undefined;
@@ -172,11 +178,24 @@ When("the developer answers {string} for {string} from its details on the board"
 		for (let attempt = 0; attempt < 50 && board.render(100).join("\n").includes("Loading task details"); attempt++) {
 			await new Promise((resolve) => setTimeout(resolve, 5));
 		}
-		board.handleInput("a");
+		board.handleInput(key);
 		return selection;
 	};
 	await state.commands.get("tl-board")!.handler("", state.ctx);
-	assert.ok(id);
+}
+
+When("the developer answers {string} for {string} from its details on the board", async function (this: ActionsWorld, answer: string, _id: string) {
+	actions(this).decision = { confirm: true, reason: answer, choices: [] };
+	await pressInDetails(this, "a");
+});
+
+When("the developer edits the body of {string} to {string} from its details on the board", async function (this: ActionsWorld, _id: string, body: string) {
+	actions(this).editor.text = body;
+	await pressInDetails(this, "e");
+});
+
+When("the developer leaves the body editor of {string} empty-handed", async function (this: ActionsWorld, _id: string) {
+	await pressInDetails(this, "e");
 });
 
 When("the developer opens the edit menu of {string} on the board", async function (this: ActionsWorld, id: string) {
@@ -346,6 +365,14 @@ Then("the board explains that {string} is claimed by {string}", function (this: 
 
 Then("the task {string} is still in progress", async function (this: ActionsWorld, id: string) {
 	assert.equal((await readTask(this, id)).status, "in_progress");
+});
+
+Then("the editor was opened with the body {string}", function (this: ActionsWorld, body: string) {
+	assert.deepEqual(actions(this).editor.prefilled, [body]);
+});
+
+Then("the task {string} has the description {string}", async function (this: ActionsWorld, id: string, description: string) {
+	assert.equal((await readTask(this, id)).description, description);
 });
 
 Then("the task {string} has priority {string}", async function (this: ActionsWorld, id: string, priority: string) {
