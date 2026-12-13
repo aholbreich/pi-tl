@@ -94,12 +94,14 @@ Feature: Task details on the board
     Then the details show "h history"
     And the details do not show "c cancel"
     And the details do not show "e edit body"
+    And the details do not show "m meta"
 
   Scenario: The key hints of an open task offer editing and cancelling
     Given a task ledger has the ready task "task-keys" described as "Rotate the signing key"
     And the developer has run "/tl-board"
     When the developer opens the details of task "task-keys"
     Then the details show "e edit body"
+    And the details show "m meta"
     And the details show "c cancel"
     And the details do not show "x remove"
 

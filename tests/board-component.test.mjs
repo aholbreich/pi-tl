@@ -197,18 +197,18 @@ async function detailsHints(status, details = async () => "(no details)") {
 
 test("details mode help line shows back, body edit, actions and cancel hints for an open task", async () => {
 	const hints = (await detailsHints("open")).join("\n");
-	for (const hint of ["esc/b back", "e edit body", "o actions", "c cancel", "i impl"]) assert.ok(hints.includes(hint), hint);
+	for (const hint of ["esc/b back", "e edit body", "o actions", "m meta", "c cancel", "i impl"]) assert.ok(hints.includes(hint), hint);
 	assert.ok(!hints.includes("x remove"));
 });
 
 test("details hints lay out in aligned columns", async () => {
 	const [first, second] = await detailsHints("open");
-	assert.equal(first.indexOf("e edit body"), second.indexOf("v review"));
+	assert.equal(first.indexOf("e edit body"), second.indexOf("r refine"));
 });
 
 test("details hints leave out what a done or cancelled task cannot do", async () => {
 	const done = (await detailsHints("done")).join("\n");
-	for (const hint of ["c cancel", "x remove", "i impl", "e edit body", "o actions"]) assert.ok(!done.includes(hint), hint);
+	for (const hint of ["c cancel", "x remove", "i impl", "e edit body", "o actions", "m meta"]) assert.ok(!done.includes(hint), hint);
 	const cancelled = (await detailsHints("cancelled")).join("\n");
 	assert.ok(cancelled.includes("x remove"));
 	assert.ok(!cancelled.includes("c cancel"));
@@ -543,6 +543,18 @@ test("\"e\" in details dispatches the body edit via done", async () => {
 	await setImmediate();
 	c.handleInput("e");
 	assert.deepEqual(selection, { action: "edit-body", id: "t1" });
+});
+
+test("\"m\" in details dispatches the metadata edit via done", async () => {
+	let selection;
+	const c = createComponent({
+		sections: [section("Ready", "○", ["t1"])],
+		done: (r) => { selection = r; },
+	});
+	c.handleInput("\r");
+	await setImmediate();
+	c.handleInput("m");
+	assert.deepEqual(selection, { action: "edit-metadata", id: "t1" });
 });
 
 test("\"e\" in the list does not dispatch an edit", () => {

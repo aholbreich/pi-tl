@@ -52,6 +52,24 @@ Feature: Managing tasks from the board
     When the developer leaves the body editor of "task-login" empty-handed
     Then the task "task-login" has the description "task-login full details"
 
+  Scenario: The developer changes the tags of a task from its metadata form
+    Given the ready task "task-login" tagged "auth, backend" exists
+    When the developer sets the tags of "task-login" to "auth, security" in the metadata form
+    Then the task "task-login" has the tags "auth, security"
+    And the developer is told "Updated the metadata of task-login."
+
+  Scenario: A dependency that would form a cycle is rejected
+    Given the ready tasks "task-api" and "task-ui" exist, and "task-ui" depends on "task-api"
+    When the developer sets the dependencies of "task-api" to "task-ui" in the metadata form
+    Then the developer is told an error starting with "Dependency cycle: task-api → task-ui → task-api."
+    And the task "task-api" has no dependencies
+
+  Scenario: A dependency on an unknown task is rejected
+    Given the ready task "task-api" exists
+    When the developer sets the dependencies of "task-api" to "task-ghost" in the metadata form
+    Then the developer is told an error starting with "Unknown task ID: task-ghost."
+    And the task "task-api" has no dependencies
+
   Scenario: The developer closes a task from the board after confirming
     Given the ready task "task-login" exists
     When the developer closes "task-login" on the board

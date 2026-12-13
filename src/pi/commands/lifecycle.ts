@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { LedgerPort } from "../../application/ledger-port.js";
 import { cancellationEligibility, cancelTask, removalEligibility, removeTask } from "../../application/use-cases/task-lifecycle.js";
-import type { LifecycleAction } from "../../domain/actions.js";
+import type { EditAction, LifecycleAction } from "../../domain/actions.js";
 import { notifier, heldMessage } from "./workflow.js";
 
 const LIFECYCLE_ACTIONS = {
@@ -29,7 +29,7 @@ const LIFECYCLE_ACTIONS = {
 export async function confirmAndRunLifecycleAction(
 	ledger: Pick<LedgerPort, "readTask" | "cancel" | "remove">,
 	ctx: ExtensionContext,
-	action: Exclude<LifecycleAction, "edit" | "edit-body" | "answer">,
+	action: Exclude<LifecycleAction, EditAction>,
 	id: string,
 	onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>,
 ): Promise<void> {

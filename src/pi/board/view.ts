@@ -173,6 +173,7 @@ function detailsKeyHints(state: BoardState): KeyHint[] {
 		{ k: "esc/b", d: "back" },
 		!isFinal && { k: "e", d: "edit body" },
 		!isFinal && { k: "o", d: "actions" },
+		!isFinal && { k: "m", d: "meta" },
 		!isFinal && { k: "c", d: "cancel" },
 		status === "cancelled" && { k: "x", d: "remove" },
 		!NOT_IMPLEMENTABLE_STATUSES.has(status) && { k: "i", d: "impl" },

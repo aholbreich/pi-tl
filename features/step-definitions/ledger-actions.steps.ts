@@ -16,7 +16,7 @@ const theme = {
 
 type Handler = (event: unknown, ctx: ExtensionContext) => Promise<void>;
 type Notification = { message: string; level: string };
-type BoardSelection = { action: "cancel" | "remove" | "edit" | "edit-body" | "implement"; id: string } | undefined;
+type BoardSelection = { action: "cancel" | "remove" | "edit" | "edit-body" | "edit-metadata" | "implement"; id: string } | undefined;
 type BoardFactory = (tui: { requestRender(): void }, theme: unknown, keys: unknown, done: (result: unknown) => void) => { render(width: number): string[]; handleInput(data: string): void };
 type WidgetFactory = (tui: { requestRender(): void }, theme: typeof theme) => { render(width: number): string[] };
 
@@ -36,12 +36,14 @@ interface ActionsWorld {
 		decision: { confirm: boolean; reason: string; choices: string[] };
 		details: string;
 		menus: Array<{ title: string; options: string[] }>;
-		editor: { prefilled: string[]; text: string | undefined };
+		editor: { prefilled: string[]; text: string | undefined; texts: string[] };
 	};
 }
 
-async function setUp(world: ActionsWorld, task: { id: string; status?: string; question?: string }) {
-	const fixture = await createLedgerFixture([{ ...task, title: `${task.id} title` }]);
+type FixtureTask = { id: string; status?: string; question?: string; tags?: string[]; depends_on?: string[] };
+
+async function setUp(world: ActionsWorld, ...tasks: FixtureTask[]) {
+	const fixture = await createLedgerFixture(tasks.map((task) => ({ ...task, title: `${task.id} title` })));
 	const state: ActionsWorld["ledgerActions"] = {
 		cleanup: fixture.cleanup,
 		cwd: fixture.cwd,
@@ -57,7 +59,7 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 		decision: { confirm: true, reason: "", choices: [] },
 		details: "",
 		menus: [],
-		editor: { prefilled: [], text: undefined },
+		editor: { prefilled: [], text: undefined, texts: [] },
 	};
 	const pi = {
 		on: (event: string, handler: Handler) => { if (event === "session_start") state.sessionStart = handler; },
@@ -85,7 +87,7 @@ async function setUp(world: ActionsWorld, task: { id: string; status?: string; q
 			input: async () => state.decision.reason,
 			editor: async (_title: string, prefill: string) => {
 				state.editor.prefilled.push(prefill);
-				return state.editor.text;
+				return state.editor.texts.length ? state.editor.texts.shift() : state.editor.text;
 			},
 			// Each select answers with the next scripted choice; menus list the edits on offer.
 			select: async (title: string, options: string[]) => {
@@ -122,6 +124,14 @@ async function chooseOnBoard(world: ActionsWorld, selection: BoardSelection) {
 
 Given("the ready task {string} exists", async function (this: ActionsWorld, id: string) {
 	await setUp(this, { id });
+});
+
+Given("the ready task {string} tagged {string} exists", async function (this: ActionsWorld, id: string, tags: string) {
+	await setUp(this, { id, tags: tags.split(", ") });
+});
+
+Given("the ready tasks {string} and {string} exist, and {string} depends on {string}", async function (this: ActionsWorld, first: string, second: string, dependent: string, target: string) {
+	await setUp(this, ...[first, second].map((id) => ({ id, ...(id === dependent ? { depends_on: [target] } : {}) })));
 });
 
 Given("the cancelled task {string} exists", async function (this: ActionsWorld, id: string) {
@@ -196,6 +206,13 @@ When("the developer edits the body of {string} to {string} from its details on t
 
 When("the developer leaves the body editor of {string} empty-handed", async function (this: ActionsWorld, _id: string) {
 	await pressInDetails(this, "e");
+});
+
+When("the developer sets the {word} of {string} to {string} in the metadata form", async function (this: ActionsWorld, field: string, _id: string, text: string) {
+	const state = actions(this);
+	state.decision = { confirm: true, reason: "", choices: [field[0]!.toUpperCase() + field.slice(1)] };
+	state.editor.texts = [text];
+	await pressInDetails(this, "m");
 });
 
 When("the developer opens the edit menu of {string} on the board", async function (this: ActionsWorld, id: string) {
@@ -373,6 +390,22 @@ Then("the editor was opened with the body {string}", function (this: ActionsWorl
 
 Then("the task {string} has the description {string}", async function (this: ActionsWorld, id: string, description: string) {
 	assert.equal((await readTask(this, id)).description, description);
+});
+
+Then("the task {string} has the tags {string}", async function (this: ActionsWorld, id: string, tags: string) {
+	assert.deepEqual([...(await readTask(this, id)).tags].sort(), tags.split(", ").sort());
+});
+
+Then("the task {string} has no dependencies", async function (this: ActionsWorld, id: string) {
+	assert.deepEqual((await readTask(this, id)).depends_on ?? [], []);
+});
+
+Then("the developer is told {string}", function (this: ActionsWorld, message: string) {
+	assert.ok(actions(this).notifications.some((entry) => entry.message === message), JSON.stringify(actions(this).notifications));
+});
+
+Then("the developer is told an error starting with {string}", function (this: ActionsWorld, start: string) {
+	assert.ok(actions(this).notifications.some((entry) => entry.level === "error" && entry.message.startsWith(start)), JSON.stringify(actions(this).notifications));
 });
 
 Then("the task {string} has priority {string}", async function (this: ActionsWorld, id: string, priority: string) {

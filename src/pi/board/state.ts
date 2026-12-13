@@ -36,9 +36,9 @@ const WORKFLOW_KEYS: ReadonlyMap<string, WorkflowAction> = new Map([
 	["i", "implement"], ["r", "refine"], ["v", "review"], ["p", "plan"],
 ]);
 
-/** Details keys that hand the open task to the command: "o" opens the menu of all edits, "e" edits the body directly. */
+/** Details keys that hand the open task to the command: "o" opens the menu of all edits, "e" edits the body directly, "m" the metadata. */
 const DETAILS_ACTION_KEYS: ReadonlyMap<string, LifecycleAction> = new Map([
-	["c", "cancel"], ["x", "remove"], ["e", "edit-body"], ["o", "edit"],
+	["c", "cancel"], ["x", "remove"], ["e", "edit-body"], ["m", "edit-metadata"], ["o", "edit"],
 ]);
 
 export function boardEntries(sections: BoardSection[]): BoardEntry[] {

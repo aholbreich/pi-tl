@@ -1,10 +1,13 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { BoardSelection } from "../board/state.js";
 import { openTaskLedgerBoard } from "../board/controller.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
 import { claimThenPrompt } from "../../application/use-cases/claim-then-prompt.js";
+import type { EditAction } from "../../domain/actions.js";
 import { agentActor } from "../../domain/claims.js";
 import { confirmAndRunLifecycleAction } from "./lifecycle.js";
 import { editTask } from "./task-edit-forms.js";
+import { editTaskMetadata } from "./task-metadata-form.js";
 import type { SlashCommand } from "./types.js";
 import { notifier, requestWorkflow } from "./workflow.js";
 
@@ -18,9 +21,11 @@ export const boardCommand: SlashCommand = {
 		openBoardAndHandleSelection(pi, ledger, ctx, onLedgerChanged),
 };
 
+type EditLedger = Pick<LedgerPort, "readInventory" | "readTask" | "changeAs">;
+
 async function openBoardAndHandleSelection(
 	pi: ExtensionAPI,
-	ledger: Pick<LedgerPort, "readInventory" | "readDetails" | "readTask" | "claim" | "cancel" | "remove" | "changeAs">,
+	ledger: EditLedger & Pick<LedgerPort, "readDetails" | "claim" | "cancel" | "remove">,
 	ctx: ExtensionContext,
 	onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>,
 ): Promise<void> {
@@ -31,8 +36,8 @@ async function openBoardAndHandleSelection(
 		if (!selection) return;
 		const { action, id } = selection;
 
-		if (action === "edit" || action === "edit-body" || action === "answer") {
-			if (await editTask(ledger, ctx, id, editKind(action))) await onLedgerChanged?.(ctx);
+		if (isEditAction(action)) {
+			if (await runEdit(ledger, ctx, action, id)) await onLedgerChanged?.(ctx);
 			continue;
 		}
 		if (action === "cancel" || action === "remove") {
@@ -55,8 +60,16 @@ async function openBoardAndHandleSelection(
 	}
 }
 
+function isEditAction(action: BoardSelection["action"]): action is EditAction {
+	return action === "edit" || action === "edit-body" || action === "edit-metadata" || action === "answer";
+}
+
+async function runEdit(ledger: EditLedger, ctx: ExtensionContext, action: EditAction, id: string): Promise<boolean> {
+	return action === "edit-metadata" ? editTaskMetadata(ledger, ctx, id) : editTask(ledger, ctx, id, editKind(action));
+}
+
 /** "answer" and "edit-body" go straight to their form; "edit" shows the menu of all edits. */
-function editKind(action: "edit" | "edit-body" | "answer"): "resolve" | "edit-body" | undefined {
+function editKind(action: Exclude<EditAction, "edit-metadata">): "resolve" | "edit-body" | undefined {
 	if (action === "answer") return "resolve";
 	return action === "edit-body" ? action : undefined;
 }

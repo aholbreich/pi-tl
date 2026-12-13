@@ -71,6 +71,7 @@ tasks, blocked, pending and expired claims. Press `a` to include done and cancel
 | `h` | In details: show or hide the task history at the end of the body |
 | `i` / `r` / `v` / `p` | Ask the agent to implement, refine, review or plan the task (`i` claims it first) |
 | `e` | In details: edit the task body in the editor |
+| `m` | In details: edit the metadata (title, priority, type, tags, dependencies, references) in a form. Dependencies must be existing tasks and may not form a cycle |
 | `o` | In details: open the actions menu: answer a question, add a note, change priority, close, block, unblock or release |
 | `Tab` | In details: list every reference on its own line, or fold them again |
 | `c` / `x` | In details: cancel the task, or remove a cancelled one. Both ask for confirmation and a reason |
