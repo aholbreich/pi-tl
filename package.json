@@ -1,13 +1,18 @@
 {
   "name": "@aholbreich/pi-tl",
   "version": "1.0.0",
-  "description": "Pi extension for Git-native tl task ledgers: board, summary and agent tools via the tl SDK, no CLI needed.",
+  "description": "A task board you share with your coding agent, kept in Git: board, summary and agent tools for Pi.",
   "type": "module",
   "keywords": [
     "pi-package",
     "pi-extension",
     "taskledger",
-    "tl"
+    "tl",
+    "coding-agent",
+    "task-management",
+    "kanban",
+    "git",
+    "ai-agent"
   ],
   "license": "MIT",
   "repository": {
