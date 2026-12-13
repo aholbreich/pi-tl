@@ -5,238 +5,145 @@ import { openTaskLedgerBoard, type TaskLedgerBoardComponent } from "../../src/pi
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
-const WIDTH = 80;
-const LONG_TITLE = "Improve task dependency visibility and explain blocked prerequisites so developers can inspect waiting work and coordinate safe implementation without opening every task detail";
-const tasks = Array.from({ length: 10 }, (_, index) => ({
-  id: `task-${String(index + 1).padStart(2, "0")}`,
-  title: index === 0 ? "Document setup" : `${LONG_TITLE} for workflow ${index + 1}`,
-  status: "in_progress",
-  priority: "medium",
-}));
+type FixtureTask = { id: string; title: string };
 
-// Mark styles rather than relying on terminal/theme colors. Board layout uses
-// visible lengths independently of these markers, just as it does with ANSI.
+// Each title is too long for one line on an 80-column board and short enough for two.
+const TWO_LINE_TITLES = [
+  "Show blocked prerequisites on the board so developers can see why a task waits",
+  "Explain in the footer status why the task ledger could not be read from disk",
+  "Let developers answer a pending question from the board without opening the editor",
+  "Keep the task summary in step with ledger changes made by other agents in parallel",
+  "Warn the agent before it claims a task that another session is still working on",
+  "Record who cancelled a task so the history explains why the work was abandoned",
+  "Offer to create a task ledger when the developer opens the board in a new repository",
+  "Group finished and cancelled tasks at the bottom of the board behind the show-all key",
+  "Describe each agent tool with examples so prompts name the right tool on the first try",
+  "Remove cancelled tasks only after the developer confirms the removal on the board",
+];
+
+const plain = (line: string) => line.replace(/<\/?(?:fg-[A-Za-z]+|bold)>/g, "");
+
 const theme = {
   fg: (color: string, text: string) => `<fg-${color}>${text}</fg-${color}>`,
   bg: (_color: string, text: string) => text,
   bold: (text: string) => `<bold>${text}</bold>`,
 } as Theme;
 
-const plain = (line: string) => line.replace(/<\/?(?:fg-[A-Za-z]+|bold)>/g, "");
-
-type Snapshot = {
-  selected: string;
-  entries: Map<string, string[]>;
-  indicator: string;
-};
-
 interface WrapWorld {
   wrap: {
-    component: TaskLedgerBoardComponent;
-    subject: typeof tasks[number];
-    rows: string[];
-    navigation: Snapshot[];
-    cleanup: () => void;
+    width: number;
+    tasks: FixtureTask[];
+    component?: TaskLedgerBoardComponent;
+    cleanup?: () => void;
   };
 }
 
-function snapshot(world: WrapWorld): Snapshot {
-  const rendered = world.wrap.component.render(WIDTH);
-  const dividers = rendered.flatMap((line, index) => /^│ ─+ │$/.test(plain(line)) ? [index] : []);
-  assert.equal(dividers.length, 2, "expected list between the board dividers");
+type Listing = { entries: Map<string, string[]>; indicator: string };
+
+/** The task rows between the board's two dividers, grouped by task, without the frame. */
+function listing(world: WrapWorld): Listing {
+  const { component, width } = world.wrap;
+  assert.ok(component, "expected the board to be open");
+  const lines = component.render(width).map(plain);
+  const dividers = lines.flatMap((line, index) => /^│ ─+ │$/.test(line) ? [index] : []);
+  assert.equal(dividers.length, 2, "expected the task list between two dividers");
   const entries = new Map<string, string[]>();
   let current: string[] | undefined;
-  let selected = "";
   let indicator = "";
-  for (const styled of rendered.slice(dividers[0] + 1, dividers[1])) {
-    const line = plain(styled);
-    assert.equal(line.length, WIDTH, "task rows must stay within the board frame");
-    if (line.includes("Showing ")) {
-      indicator = line.slice(2, -2).trim();
+  for (const line of lines.slice(dividers[0] + 1, dividers[1])) {
+    assert.equal(line.length, width, "task rows must stay inside the board frame");
+    const row = line.slice(2, -2).trimEnd();
+    if (row.trimStart().startsWith("Showing ")) {
+      indicator = row.trim();
       continue;
     }
-    const match = /^│ ([▸·]) ◐ (task-\d+) ▲ /.exec(line);
-    if (match) {
-      assert.ok(!entries.has(match[2]), "a task prefix must appear only once per entry");
-      current = [];
-      entries.set(match[2], current);
-      if (match[1] === "▸") {
-        assert.equal(selected, "", "only one task may be selected");
-        selected = match[2];
-      }
-    }
-    assert.ok(current, `unexpected task row: ${line}`);
-    current.push(styled);
+    const id = /^[▸·] \S+ (task-[\w-]+) /.exec(row)?.[1];
+    if (id) entries.set(id, current = []);
+    assert.ok(current, `unexpected row before the first task: ${row}`);
+    current.push(row);
   }
-  assert.ok(selected, "expected a selected task in the visible list");
-  return { selected, entries, indicator };
+  return { entries, indicator };
 }
 
-function rowsFor(state: Snapshot, id: string): string[] {
-  const rows = state.entries.get(id);
-  assert.ok(rows?.length, `expected visible rows for ${id}`);
-  return rows;
+/** The title text of a listed task, joined across its lines. */
+function titleOf(rows: string[]): string {
+  const column = /^[▸·] \S+ task-[\w-]+ \S+ /.exec(rows[0])?.[0].length;
+  assert.ok(column, `expected task metadata before the title: ${rows[0]}`);
+  return rows.map((row) => row.slice(column)).join(" ");
 }
 
-function titleColumn(rows: string[]): number {
-  const prefix = /^│ [▸·] ◐ task-\d+ ▲ /.exec(plain(rows[0]));
-  assert.ok(prefix, "expected the task metadata before its title");
-  return prefix[0].length;
+function assertCompleteTitles(world: WrapWorld, ids: string[]): void {
+  const { entries } = listing(world);
+  assert.deepEqual([...entries.keys()], ids);
+  for (const [id, rows] of entries) {
+    assert.equal(rows.length, 2, `expected the title of ${id} on two lines`);
+    assert.equal(titleOf(rows), world.wrap.tasks.find((task) => task.id === id)!.title);
+  }
 }
 
-function chunks(rows: string[]): string[] {
-  const column = titleColumn(rows);
-  return rows.map((row) => plain(row).slice(column, -2).trimEnd());
-}
-
-function observe(world: WrapWorld, index: number): void {
-  world.wrap.subject = tasks[index];
-  world.wrap.rows = rowsFor(snapshot(world), tasks[index].id);
-}
-
-Given("the board is open", async function (this: WrapWorld) {
-  let component: TaskLedgerBoardComponent | undefined;
-  const fixture = await createLedgerFixture(tasks);
+async function openBoard(world: WrapWorld): Promise<void> {
+  const fixture = await createLedgerFixture(world.wrap.tasks);
+  world.wrap.cleanup = fixture.cleanup;
   const ctx = {
     cwd: fixture.cwd, signal: undefined,
     ui: {
       custom: async (factory: Function) => {
-        component = factory({ requestRender: () => {} }, theme, {}, () => assert.fail("board unexpectedly closed"));
-        return undefined;
+        world.wrap.component = factory({ requestRender: () => {} }, theme, {}, () => assert.fail("board unexpectedly closed"));
       },
       notify: (message: string) => assert.fail(message),
     },
   } as unknown as ExtensionContext;
   await openTaskLedgerBoard(createLedgerPort(), ctx);
-  assert.ok(component, "expected the actual board component to open");
-  this.wrap = { component, subject: tasks[0], rows: [], navigation: [], cleanup: fixture.cleanup };
+}
+
+Given("the board is {int} columns wide", function (this: WrapWorld, width: number) {
+  this.wrap = { width, tasks: [] };
 });
 
-Given("at least one task has a title longer than the available line width", function (this: WrapWorld) {
-  assert.ok(tasks[1].title.length > WIDTH);
-  assert.ok(rowsFor(snapshot(this), tasks[1].id).length > 1, "the fixture must exercise wrapping");
+Given("a task ledger has the ready task {string} titled {string}", function (this: WrapWorld, id: string, title: string) {
+  this.wrap.tasks.push({ id, title });
 });
 
-When(/^a task title fits within the remaining line width after prefix \(icon, id, priority\)$/, function (this: WrapWorld) {
-  observe(this, 0);
+Given("a task ledger has the ready task {string} with the title:", function (this: WrapWorld, id: string, title: string) {
+  this.wrap.tasks.push({ id, title: title.trim() });
 });
 
-When("a task title exceeds the remaining line width after prefix", function (this: WrapWorld) {
-  observe(this, 1);
+Given("a task ledger has {int} ready tasks whose titles each take two lines", function (this: WrapWorld, count: number) {
+  assert.ok(count <= TWO_LINE_TITLES.length);
+  this.wrap.tasks.push(...TWO_LINE_TITLES.slice(0, count).map((title, index) => ({
+    id: `task-${String(index + 1).padStart(2, "0")}`, title,
+  })));
 });
 
-When("a title wraps to continuation lines", function (this: WrapWorld) {
-  observe(this, 1);
+Given("the developer has opened the board", async function (this: WrapWorld) {
+  await openBoard(this);
 });
 
-When("a task with a wrapped title is selected", function (this: WrapWorld) {
-  const before = rowsFor(snapshot(this), tasks[1].id);
-  assert.ok(before.every((row) => !row.includes("<bold>")), "the task starts unselected");
-  this.wrap.component.handleInput("\x1b[B");
-  assert.equal(snapshot(this).selected, tasks[1].id);
-  observe(this, 1);
+When("the developer opens the board", async function (this: WrapWorld) {
+  await openBoard(this);
 });
 
-When("some entries wrap to multiple lines", function (this: WrapWorld) {
-  this.wrap.navigation = [snapshot(this)];
-  // Cross both ends of the eight-entry window, including boundary clamping.
-  const keys = ["\x1b[A", ...Array(10).fill("\x1b[B"), ...Array(10).fill("\x1b[A")];
-  for (const key of keys) {
-    this.wrap.component.handleInput(key);
-    this.wrap.navigation.push(snapshot(this));
-  }
+When("the developer moves the selection down {int} times", function (this: WrapWorld, times: number) {
+  for (let i = 0; i < times; i++) this.wrap.component!.handleInput("\x1b[B");
 });
 
-Then("the title is shown in full on one line", function (this: WrapWorld) {
-  assert.deepEqual(chunks(this.wrap.rows), [this.wrap.subject.title]);
+Then("the board lists {string} as:", function (this: WrapWorld, id: string, expected: string) {
+  assert.deepEqual(listing(this).entries.get(id), expected.split("\n").map((line) => line.trimEnd()));
 });
 
-Then("no continuation lines are rendered", function (this: WrapWorld) {
-  assert.equal(this.wrap.rows.length, 1);
+Then("the board lists {int} tasks with complete titles", function (this: WrapWorld, count: number) {
+  assertCompleteTitles(this, this.wrap.tasks.slice(0, count).map((task) => task.id));
 });
 
-Then("the title is split at word boundaries", function (this: WrapWorld) {
-  const fragments = chunks(this.wrap.rows);
-  assert.ok(fragments.length > 1);
-  assert.ok(fragments.every((fragment) => fragment.length > 0));
-  assert.deepEqual(fragments.flatMap((fragment) => fragment.split(" ")), this.wrap.subject.title.split(" "));
+Then("the board lists the tasks from {string} to {string} with complete titles", function (this: WrapWorld, first: string, last: string) {
+  const ids = this.wrap.tasks.map((task) => task.id);
+  assertCompleteTitles(this, ids.slice(ids.indexOf(first), ids.indexOf(last) + 1));
 });
 
-Then("continuation lines are indented to align with the title start position", function (this: WrapWorld) {
-  const column = titleColumn(this.wrap.rows);
-  assert.ok(this.wrap.rows.length > 1);
-  for (const row of this.wrap.rows.slice(1)) {
-    const line = plain(row);
-    assert.equal(line.slice(2).search(/\S/), column - 2);
-    assert.equal(line.slice(2, column), " ".repeat(column - 2));
-  }
-});
-
-Then(/^no ellipsis \(`…`\) truncation is applied$/, function (this: WrapWorld) {
-  assert.ok(this.wrap.rows.every((row) => !plain(row).includes("…")));
-  assert.equal(chunks(this.wrap.rows).join(" "), this.wrap.subject.title);
-});
-
-Then("continuation lines show only the wrapped title text with indent spacing", function (this: WrapWorld) {
-  const fragments = chunks(this.wrap.rows);
-  const indent = " ".repeat(titleColumn(this.wrap.rows) - 2);
-  assert.ok(fragments.length > 1);
-  assert.equal(fragments.join(" "), this.wrap.subject.title);
-  this.wrap.rows.slice(1).forEach((row, index) => {
-    assert.equal(plain(row).slice(2, -2).trimEnd(), indent + fragments[index + 1]);
-  });
-});
-
-Then("continuation lines do NOT show the section icon, task ID, or priority icon again", function (this: WrapWorld) {
-  assert.ok(this.wrap.rows.length > 1);
-  for (const row of this.wrap.rows.slice(1)) assert.doesNotMatch(plain(row), /◐|▲|task-\d+|▸|·/);
-});
-
-Then("all lines of that entry are highlighted with the accent color", function (this: WrapWorld) {
-  const fragments = chunks(this.wrap.rows);
-  assert.ok(fragments.length > 1);
-  this.wrap.rows.forEach((row, index) => {
-    // The priority icon retains its own color; the title carries selection color.
-    assert.ok(row.includes(`<fg-accent><bold>${fragments[index]}</bold></fg-accent>`));
-    assert.ok(!row.includes("<fg-success>"), "selected title must not retain its unselected section color");
-  });
-});
-
-Then("continuation lines are styled consistently with the first line", function (this: WrapWorld) {
-  const fragments = chunks(this.wrap.rows);
-  const indent = " ".repeat(titleColumn(this.wrap.rows) - 2);
-  assert.ok(this.wrap.rows.length > 1);
-  this.wrap.rows.forEach((row, index) => {
-    assert.ok(row.includes(`<fg-accent><bold>${fragments[index]}</bold></fg-accent>`));
-    if (index > 0) assert.ok(row.includes(`<fg-accent><bold>${indent}</bold></fg-accent>`));
-  });
-});
-
-Then(/^navigation \(up\/down\) moves between entries as before$/, function (this: WrapWorld) {
-  const ids = tasks.map((task) => task.id);
-  assert.deepEqual(this.wrap.navigation.map((state) => state.selected), [
-    ids[0], ids[0], ...ids.slice(1), ids[9], ...ids.slice(0, 9).reverse(), ids[0],
-  ]);
-});
-
-Then("the scroll offset is entry-based, not line-based", function (this: WrapWorld) {
-  const states = this.wrap.navigation;
-  const ids = tasks.map((task) => task.id);
-  // Initial/up clamp and first seven down steps keep the initial window.
-  const starts = [...Array(9).fill(0), 1, ...Array(9).fill(2), 1, 0, 0];
-  assert.equal(states.length, starts.length);
-  states.forEach((state, index) => {
-    const start = starts[index];
-    assert.deepEqual([...state.entries.keys()], ids.slice(start, start + 8));
-    assert.equal(state.indicator, `Showing ${start + 1}-${start + 8} of 10`);
-    assert.ok([...state.entries.values()].flat().length > 8, "window must contain multiline entries");
-    for (const [id, rows] of state.entries) {
-      assert.equal(chunks(rows).join(" "), tasks.find((task) => task.id === id)!.title,
-        "scrolling must preserve whole titles, not cut off continuation lines");
-    }
-  });
+Then("the list scroll indicator reads {string}", function (this: WrapWorld, text: string) {
+  assert.equal(listing(this).indicator, text);
 });
 
 After({ tags: "@title-wrap" }, function (this: WrapWorld) {
-  this.wrap?.cleanup();
+  this.wrap?.cleanup?.();
 });

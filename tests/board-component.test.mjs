@@ -691,3 +691,15 @@ test("details mode key footer rows align to the exact right edge even with fewer
 	assert.ok(stripTags(keyLine1).endsWith(" │"));
 	assert.ok(stripTags(keyLine2).endsWith(" │"));
 });
+
+test("selected task with a wrapped title highlights every title line in the accent color", () => {
+	const marked = { fg: (c, t) => `<${c}>${t}</${c}>`, bg: (_c, t) => t, bold: (t) => `<b>${t}</b>` };
+	const { TaskLedgerBoardComponent } = loadBoard();
+	const title = "Show blocked prerequisites on the board so developers can see why a task waits before they start it";
+	const c = new TaskLedgerBoardComponent(tui(), marked, [{ label: "Ready", icon: "○", args: [], tasks: [task("task-deps", { title })] }], async () => "", () => {});
+	const rows = c.render(80).filter((line) => /Show blocked|before they start/.test(line));
+	assert.equal(rows.length, 2);
+	assert.ok(rows[0].includes("<accent><b>Show blocked prerequisites on the board so developers can</b></accent>"));
+	assert.ok(rows[1].includes("<accent><b>see why a task waits before they start it</b></accent>"));
+	for (const row of rows) assert.doesNotMatch(row, /<success>/, "selected title must not keep its section color");
+});
