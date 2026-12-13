@@ -789,3 +789,10 @@
 {"event":"pending_resolved","time":"2026-12-13T22:42:52Z","actor":"pi:01a27132-ea6b-748d-bfe7-ffa698c04a03","task_id":"task-ccv"}
 {"time":"2026-12-13T22:42:56Z","actor":"pi:01a27132-ea6b-748d-bfe7-ffa698c04a03","event":"note_added","task_id":"task-ccv"}
 {"event":"closed","time":"2026-12-13T22:42:56Z","actor":"pi:01a27132-ea6b-748d-bfe7-ffa698c04a03","task_id":"task-ccv"}
+{"time":"2026-12-13T22:44:11Z","actor":"pi:01a27132-ea6b-748d-bfe7-ffa698c04a03","event":"claimed","task_id":"task-bed"}
+{"time":"2026-12-13T22:49:20Z","actor":"pi:01a27132-ea6b-748d-bfe7-ffa698c04a03","event":"note_added","task_id":"task-bed"}
+{"event":"closed","time":"2026-12-13T22:49:20Z","actor":"pi:01a27132-ea6b-748d-bfe7-ffa698c04a03","task_id":"task-bed"}
+{"time":"2026-12-13T22:58:12Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"note_added","task_id":"task-bed"}
+{"time":"2026-12-13T22:58:22Z","actor":"human","event":"note_added","task_id":"task-yzp"}
+{"event":"refined","time":"2026-12-13T22:58:42Z","actor":"human","task_id":"task-yzp"}
+{"time":"2026-12-13T23:01:01Z","actor":"pi:01a27178-a5aa-77dd-897a-eb05530c57ff","event":"note_added","task_id":"task-bed"}

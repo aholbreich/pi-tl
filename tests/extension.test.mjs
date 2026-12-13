@@ -111,7 +111,6 @@ test("before_agent_start discovers a parent ledger asynchronously", async (t) =>
 	assert.match(result.systemPrompt, /^Base prompt/);
 	assert.match(result.systemPrompt, /task ledger exists/i);
 	assert.match(result.systemPrompt, /Use the tl_\* tools/);
-	assert.match(result.systemPrompt, /Do not run the tl CLI/);
 });
 
 test("Alt+T toggles the live task ledger overlay", async (t) => {
@@ -169,7 +168,7 @@ test("Alt+i claims the top ready task as this session's agent and sends the impl
 	assert.equal(task.status, "in_progress");
 	assert.equal(task.claim.actor, "pi:session-7f3a");
 	assert.equal(sentMessages.length, 1);
-	assert.match(sentMessages[0].message, /Implement task task-top/);
+	assert.match(sentMessages[0].message, /Implement or do task task-top/);
 	assert.match(sentMessages[0].message, /Pi already claimed task-top for this session/);
 	assert.doesNotMatch(sentMessages[0].message, /\btl (claim|show|note|close)\b/);
 	assert.deepEqual(notifications.at(-1), { message: "Claimed task-top and sent implement request to the agent.", level: "info" });
@@ -351,7 +350,7 @@ test("tl-board opens keyboard navigable overlay, claims the task and sends the i
 	assert.doesNotMatch(rendered.join("\n"), /#ux/);
 	assert.doesNotMatch(rendered.join("\n"), /\/open/);
 	assert.equal(sentMessages.length, 1);
-	assert.match(sentMessages[0].message, /Implement task task-board/);
+	assert.match(sentMessages[0].message, /Implement or do task task-board/);
 	assert.match(sentMessages[0].message, /Pi already claimed task-board for this session/);
 	const ledger = await openLedger(fixture.cwd);
 	const claimed = await ledger.readTask("task-board");

@@ -4,7 +4,7 @@ import { boardEntries, BoardState, type BoardSelection } from "./state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./view.js";
 import { ledgerErrorMessage } from "../../application/ledger-errors.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
-import { formatTaskWithHistory } from "../shared/task-details.js";
+import type { DetailsContent } from "./details.js";
 
 const BOARD_OVERLAY_WIDTH = 80;
 
@@ -28,9 +28,10 @@ export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionCon
 		return undefined;
 	}
 
+	const dependencyStatuses = new Map(sections.flatMap(({ tasks }) => tasks.map((task) => [String(task.id), String(task.status)] as const)));
+	const loadDetails = (id: string) => ledger.readDetails(cwd, id, true).then(({ task, events }) => ({ task, events, dependencyStatuses }));
 	return ctx.ui.custom<BoardSelection | undefined>(
-		(tui, theme, _keybindings, done) =>
-			new TaskLedgerBoardComponent(tui, theme, sections, (id) => ledger.readDetails(cwd, id, true).then(({ task, events }) => formatTaskWithHistory(task, events)), done),
+		(tui, theme, _keybindings, done) => new TaskLedgerBoardComponent(tui, theme, sections, loadDetails, done),
 		{
 			overlay: true,
 			overlayOptions: {
@@ -50,7 +51,7 @@ export class TaskLedgerBoardComponent {
 		tui: BoardTui,
 		private readonly theme: Theme,
 		sections: BoardSection[],
-		loadDetails: (id: string) => Promise<string>,
+		loadDetails: (id: string) => Promise<DetailsContent>,
 		done: (result: BoardSelection | undefined) => void,
 	) {
 		this.state = new BoardState(sections, BOARD_OVERLAY_WIDTH - PANEL_CHROME_WIDTH, {

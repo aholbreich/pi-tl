@@ -3,6 +3,7 @@ import type { BoardSection } from "../../domain/sections.js";
 import type { BoardState } from "./state.js";
 import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
 import { truncateText } from "../shared/text.js";
+import { lineLength, type DetailLine } from "./details.js";
 
 /** Border and padding on both sides of a panel line: "│ " and " │". */
 export const PANEL_CHROME_WIDTH = 4;
@@ -104,7 +105,6 @@ function listLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 
 function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 	const { items, offset, total } = state.visibleDetails();
-	const bodyColor = state.isLoadingDetails ? "warning" : "text";
 	const heading = state.selected
 		? renderTaskLine(theme, {
 				sectionIcon: sectionStyle(state.selected.section).icon,
@@ -116,12 +116,19 @@ function detailsLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 		: [];
 	const lines = [
 		...heading.map((row) => panel.styled(row)),
-		...items.map((line) => panel.text(line, bodyColor)),
+		...items.map((line) => panel.styled(detailLine(theme, line, state.isLoadingDetails))),
 	];
 	if (total > items.length) {
 		lines.push(panel.text(`Showing ${offset + 1}-${offset + items.length} of ${total} lines`, "dim"));
 	}
 	return lines;
+}
+
+function detailLine(theme: Theme, line: DetailLine, loading: boolean): RenderedLine {
+	return {
+		text: line.map((segment) => theme.fg(loading ? "warning" : segment.color, segment.text)).join(""),
+		visibleLength: lineLength(line),
+	};
 }
 
 function keyHints(state: BoardState): KeyHint[][] {

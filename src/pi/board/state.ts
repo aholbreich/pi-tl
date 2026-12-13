@@ -3,7 +3,7 @@ import { isClosedSection, type BoardSection, type SectionLabel } from "../../dom
 import { isArrowDown, isArrowUp, isEnter, isEscape } from "./input.js";
 import type { LifecycleAction, WorkflowAction } from "../../domain/actions.js";
 import type { TaskSummary } from "../../domain/task.js";
-import { wrapText } from "../shared/text.js";
+import { detailLines, type DetailLine, type DetailsContent } from "./details.js";
 
 const MAX_VISIBLE_TASKS = 8;
 const MAX_VISIBLE_DETAIL_LINES = 18;
@@ -24,7 +24,7 @@ export type ScrollWindow<T> = { items: T[]; offset: number; total: number };
 
 export type BoardCallbacks = {
 	requestRender: () => void;
-	loadDetails: (id: string) => Promise<string>;
+	loadDetails: (id: string) => Promise<DetailsContent>;
 	done: (result: BoardSelection | undefined) => void;
 };
 
@@ -47,7 +47,7 @@ export class BoardState {
 	private listOffset = 0;
 	/** Task whose details are open; undefined while the list is shown. */
 	private detailsTaskId: string | undefined;
-	private detailsText = "";
+	private detailsContent: DetailsContent = "";
 	private detailsLoading = false;
 	private detailsOffset = 0;
 
@@ -84,7 +84,7 @@ export class BoardState {
 		return scrollWindow(this.entries(), this.listOffset, MAX_VISIBLE_TASKS);
 	}
 
-	visibleDetails(): ScrollWindow<string> {
+	visibleDetails(): ScrollWindow<DetailLine> {
 		return scrollWindow(this.detailLines(), this.detailsOffset, MAX_VISIBLE_DETAIL_LINES);
 	}
 
@@ -133,8 +133,8 @@ export class BoardState {
 		return this.showAll ? this.allEntries : this.focusedEntries;
 	}
 
-	private detailLines(): string[] {
-		return this.detailsText.split(/\r?\n/).flatMap((line) => line === "" ? [""] : wrapText(line, this.detailsWidth));
+	private detailLines(): DetailLine[] {
+		return detailLines(this.detailsContent, this.detailsWidth);
 	}
 
 	private toggleShowAll(): void {
@@ -164,20 +164,20 @@ export class BoardState {
 		this.detailsTaskId = id;
 		this.detailsOffset = 0;
 		this.detailsLoading = true;
-		this.detailsText = "Loading task details…";
+		this.detailsContent = "Loading task details…";
 		this.callbacks.requestRender();
 
-		const text = await this.callbacks.loadDetails(id).catch(ledgerErrorMessage);
+		const content = await this.callbacks.loadDetails(id).catch(ledgerErrorMessage);
 		// The user may have left or opened another task while tl was running.
 		if (this.detailsTaskId !== id) return;
-		this.detailsText = text;
+		this.detailsContent = content;
 		this.detailsLoading = false;
 		this.callbacks.requestRender();
 	}
 
 	private backToList(): void {
 		this.detailsTaskId = undefined;
-		this.detailsText = "";
+		this.detailsContent = "";
 		this.detailsLoading = false;
 		this.detailsOffset = 0;
 		this.callbacks.requestRender();

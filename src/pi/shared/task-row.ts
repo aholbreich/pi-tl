@@ -44,9 +44,8 @@ export type RenderTaskLineOptions = {
 
 /**
  * Map a task priority string to a visual icon + color pair.
- * Shared by board.ts and pi/overlay/view.ts so both UIs show
+ * Shared by the board, its task details and the overlay so all show
  * the same priority indicator shape with color conveying priority.
- * @testonly
  */
 export function priorityIcon(priority: unknown): { icon: string; color: "error" | "warning" | "dim" | "muted" } {
 	if (typeof priority !== "string") return { icon: "▲", color: "muted" };

@@ -5,12 +5,13 @@ function detailList(label: string, values: readonly string[] = []): string {
 	return [`${label}:`, ...values.map(value => `  - ${value}`)].join("\n");
 }
 
-function referenceLabel(ref: string): string {
+/** A reference as shown to people: feature files are marked as specs. */
+export function referenceLabel(ref: string): string {
 	return ref.endsWith(".feature") && !/^[a-z][a-z0-9+.\-]*:\/\//i.test(ref) ? `${ref} (spec)` : ref;
 }
 
 /** A task's events, oldest first, as a Markdown section. */
-function formatHistory(events: readonly LedgerEvent[]): string {
+export function formatHistory(events: readonly LedgerEvent[]): string {
 	const lines = events.map((event) => {
 		const by = event.actor ? " by " + event.actor : "";
 		const value = event.value ? ": " + event.value : "";

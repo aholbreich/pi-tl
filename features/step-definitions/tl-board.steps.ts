@@ -107,6 +107,7 @@ async function registerInto(
 }
 
 const BOARD_WIDTH = 80;
+const DESCRIPTION = "Tag the release and publish the package";
 
 function board(world: BoardWorld) {
   assert.ok(world.component, "expected the board to be open");
@@ -183,6 +184,21 @@ Given("a task ledger has the ready task {string} with a {int}-step checklist", a
 
 Given("a task ledger has the ready task {string} described as {string}", async function (this: BoardWorld, taskId: string, description: string) {
   await registerInto(this, [{ id: taskId, title: "Secure the release", description }]);
+});
+
+Given("a task ledger has the ready task {string} with {int} prerequisites and {int} references", async function (this: BoardWorld, taskId: string, prerequisites: number, references: number) {
+  const dependencies = Array.from({ length: prerequisites }, (_, i) => ({ id: `task-prep${i + 1}`, title: `Prepare step ${i + 1}`, status: "done" }));
+  await registerInto(this, [
+    ...dependencies,
+    {
+      id: taskId,
+      title: "Publish the release",
+      tags: ["release"],
+      depends_on: dependencies.map((dependency) => dependency.id),
+      references: Array.from({ length: references }, (_, i) => `docs/release/step-${i + 1}.md`),
+      description: DESCRIPTION,
+    },
+  ]);
 });
 
 Given("the developer has run {string}", async function (this: BoardWorld, command: string) {
@@ -275,6 +291,15 @@ Then("the details scroll indicator reads {string}", function (this: BoardWorld, 
 
 Then("the details show no scroll indicator", function (this: BoardWorld) {
   assert.doesNotMatch(rendered(this), /Showing \d+-\d+ of \d+ lines/);
+});
+
+Then("the details show at most {int} lines before the description", function (this: BoardWorld, limit: number) {
+  const lines = board(this).render(BOARD_WIDTH);
+  const detailsStart = lines.findIndex((line) => /^│ ─+ │$/.test(line)) + 1;
+  const descriptionAt = lines.findIndex((line) => line.includes(DESCRIPTION));
+  assert.ok(descriptionAt > 0, "expected the description to be visible");
+  const before = lines.slice(detailsStart, descriptionAt).filter((line) => /^│ +[^\s│]/.test(line) && !line.includes("## Description"));
+  assert.ok(before.length <= limit, `expected at most ${limit} lines before the description, got:\n${before.join("\n")}`);
 });
 
 After({ tags: "@tl-board" }, function (this: BoardWorld) {

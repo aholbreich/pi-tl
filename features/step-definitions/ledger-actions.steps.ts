@@ -220,7 +220,7 @@ Then("the task {string} is in progress and claimed by {string}", async function 
 Then("the agent is asked to implement {string} that Pi already claimed", function (this: ActionsWorld, id: string) {
 	const { sentMessages } = actions(this);
 	assert.equal(sentMessages.length, 1);
-	assert.match(sentMessages[0]!, new RegExp(`^Implement task ${id}\\.`));
+	assert.match(sentMessages[0]!, new RegExp(`^Implement or do task ${id}\\.`));
 	assert.ok(sentMessages[0]!.includes(`Pi already claimed ${id} for this session`));
 });
 

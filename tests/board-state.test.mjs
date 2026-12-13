@@ -5,6 +5,11 @@ import { loadTlModule } from "./helpers.mjs";
 
 const { BoardState } = loadTlModule("pi/board/state.ts");
 
+/** Visible details as plain text, one string per line. */
+function detailTexts(state) {
+	return state.visibleDetails().items.map((line) => line.map((segment) => segment.text).join(""));
+}
+
 function openState(loadDetails) {
 	const tasks = ["task-a01", "task-b02"].map((id) => ({ id, title: id, status: "open" }));
 	return new BoardState([{ label: "Ready", tasks }], 76, { requestRender() {}, loadDetails, done() {} });
@@ -19,7 +24,7 @@ test("a late failure for one task does not replace the details of another", asyn
 	await setImmediate();
 	failFirst(new Error("tl timed out"));
 	await setImmediate();
-	assert.deepEqual(state.visibleDetails().items, ["Details of task-b02"]);
+	assert.deepEqual(detailTexts(state), ["Details of task-b02"]);
 	assert.equal(state.isLoadingDetails, false);
 });
 
@@ -28,6 +33,6 @@ test("a failure to load details is shown in place of the details", async () => {
 	state.handleInput("d");
 	assert.equal(state.isLoadingDetails, true);
 	await setImmediate();
-	assert.deepEqual(state.visibleDetails().items, ["tl timed out"]);
+	assert.deepEqual(detailTexts(state), ["tl timed out"]);
 	assert.equal(state.isLoadingDetails, false);
 });
