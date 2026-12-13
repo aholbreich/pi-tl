@@ -1,0 +1,33 @@
+export type Priority = "low" | "medium" | "high";
+export type TaskStatus = "open" | "in_progress" | "blocked" | "pending_human" | "done" | "cancelled";
+
+/** Task data used by the extension, independent of its storage format. */
+export interface Task {
+	readonly id: string;
+	readonly title: string;
+	readonly status: TaskStatus;
+	readonly priority: Priority;
+	readonly type?: string;
+	readonly depends_on?: readonly string[];
+	readonly tags?: readonly string[];
+	readonly references: readonly string[];
+	readonly claim?: { readonly actor: string | null; readonly expires_at: string | null };
+	readonly pending?: { readonly question: string; readonly requester: string };
+	readonly body: string;
+}
+
+export interface LedgerEvent {
+	time: string;
+	event: string;
+	task_id: string;
+	actor?: string;
+	value?: string;
+}
+
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
+
+export function byPriorityThenId(a: Task, b: Task): number {
+	const rank = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+	if (rank !== 0 || a.id === b.id) return rank;
+	return a.id < b.id ? -1 : 1;
+}
