@@ -78,7 +78,7 @@ tasks, blocked, pending and expired claims. Press `a` to include done and cancel
 | `c` / `x` | In details: cancel the task, or remove a cancelled one. Both ask for confirmation and a reason |
 | `Esc`, `q` or `b` | Go back to the list. `Esc` or `q` in the list closes the board |
 
-![Task details on the board: the description, its acceptance criteria, a progress note from an agent session and the task's history](docs/images/tl-task-details.png)
+![Task details on the board: a fixed header with status, priority, claim, finished prerequisites and references above the scrolling description, acceptance criteria and a progress note from an agent session](docs/images/tl-task-details.png)
 
 ## What the agent can do
 
