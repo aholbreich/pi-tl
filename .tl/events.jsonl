@@ -886,3 +886,7 @@
 {"time":"2026-12-15T15:59:33Z","actor":"pi:01a279f2-e18d-7777-ba5b-891234f8d7c9","event":"claimed","task_id":"task-mt0"}
 {"time":"2026-12-15T15:59:36Z","actor":"pi:01a279f2-e18d-7777-ba5b-891234f8d7c9","event":"note_added","task_id":"task-mt0"}
 {"event":"closed","time":"2026-12-15T15:59:36Z","actor":"pi:01a279f2-e18d-7777-ba5b-891234f8d7c9","task_id":"task-mt0"}
+{"time":"2026-12-15T22:39:15Z","actor":"pi:01a27bd2-6fbf-711f-9a4c-80857c63e177","event":"created","task_id":"task-fud"}
+{"time":"2026-12-15T22:39:15Z","actor":"pi:01a27bd2-6fbf-711f-9a4c-80857c63e177","event":"reference_added","value":"src/pi/context/workflows.ts","task_id":"task-fud"}
+{"time":"2026-12-15T22:39:15Z","actor":"pi:01a27bd2-6fbf-711f-9a4c-80857c63e177","event":"reference_added","value":"tests/extension.test.mjs","task_id":"task-fud"}
+{"time":"2026-12-15T22:39:15Z","actor":"pi:01a27bd2-6fbf-711f-9a4c-80857c63e177","event":"reference_added","value":"scripts/show-context.ts","task_id":"task-fud"}
