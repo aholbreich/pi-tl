@@ -27,11 +27,11 @@ When("the developer views the task summary", function (this: ActionWorld) {
   this.taskSummary.lines = renderOverlayLines(this.taskSummary.snapshot, theme, 100);
 });
 
-Then("only {string} shows the implement, refine and plan shortcuts", function (this: ActionWorld, id: string) {
+Then("only {string} shows the implement and refine shortcuts", function (this: ActionWorld, id: string) {
   const { lines } = this.taskSummary;
   const legends = lines.filter(line => line.includes("Alt:"));
   assert.equal(legends.length, 1);
-  assert.ok(legends[0].includes("Alt: i implement · r refine · p plan"));
+  assert.ok(legends[0].includes("Alt: i implement · r refine"));
   assert.ok(lines[lines.indexOf(legends[0]) - 1]?.includes(id), `expected shortcuts beneath ${id}`);
 });
 

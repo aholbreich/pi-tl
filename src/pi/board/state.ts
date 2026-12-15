@@ -33,7 +33,7 @@ export type BoardCallbacks = {
 };
 
 const WORKFLOW_KEYS: ReadonlyMap<string, WorkflowAction> = new Map([
-	["i", "implement"], ["r", "refine"], ["v", "review"], ["p", "plan"],
+	["i", "implement"], ["r", "refine"],
 ]);
 
 /** Details keys that hand the open task to the command: "o" opens the menu of all edits, "e" edits the body directly, "m" the metadata, "E" everything as one document. */

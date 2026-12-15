@@ -6,7 +6,7 @@ import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor }
 
 const MAX_OVERLAY_LINES = 12;
 const MAX_TASKS_PER_SECTION = 3;
-const READY_ACTION_LEGEND = "Alt: i implement · r refine · p plan";
+const READY_ACTION_LEGEND = "Alt: i implement · r refine";
 
 export type OverlaySnapshot = {
 	readonly ready: readonly TaskSummary[];

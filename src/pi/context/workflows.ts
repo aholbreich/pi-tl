@@ -18,21 +18,9 @@ Workflow:
 7. Set status done with tl_update only when done and verified; otherwise hand off with status blocked, pending_human or released.`;
 	}
 
-	if (action === "refine") {
-		return `Refine task ${id}.
+	return `Refine task ${id}.
 Think about the broader context and potential impacts before making refinements. Be good Product owner and ensure the task aligns with overall goals.
 Read it with tl_task (history: true). Improve title, description, priority, type, tags, references or dependencies if useful. Present proposed refinements first if anything is ambiguous; then apply accepted changes with tl_refine. Do not edit repository files for this action.`;
-	}
-
-	if (action === "review") {
-		return `Review task ${id} for completeness and readiness.
-
-Read it with tl_task (history: true). Look for missing acceptance criteria, blockers, duplicates, unclear scope, or stale context. Summarize findings and recommended next steps. Do not edit files or change the task unless asked.`;
-	}
-
-	return `Plan implementation for task ${id}.
-
-Read it with tl_task (history: true). Produce a concise implementation plan, likely files/areas to inspect, risks, and verification steps. Do not claim the task or edit files yet.`;
 }
 
 export function buildCapturePrompt(todos: string): string {

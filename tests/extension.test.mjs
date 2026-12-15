@@ -84,12 +84,11 @@ test("extension registers current tools, slash commands, and shortcuts", () => {
 	assert.deepEqual([...tools.keys()], ["tl_find", "tl_task", "tl_claim", "tl_update", "tl_create", "tl_refine"]);
 	assert.deepEqual([...tools.values()].map((tool) => tool.label), ["tl:find", "tl:task", "tl:claim", "tl:update", "tl:create", "tl:refine"]);
 	assert.ok(!tools.has("tl_bulk_create"));
-	assert.equal(shortcuts.size, 5);
+	assert.equal(shortcuts.size, 4);
 	assert.equal(shortcuts.get("alt+l").description, "Open Task Ledger board");
 	assert.equal(shortcuts.get("alt+t").description, "Toggle task summary");
 	assert.equal(shortcuts.get("alt+i").description, "Implement top ready Task Ledger task");
 	assert.equal(shortcuts.get("alt+r").description, "Refine top ready Task Ledger task");
-	assert.equal(shortcuts.get("alt+p").description, "Plan top ready Task Ledger task");
 	assert.deepEqual(handlers.map((h) => h.event), [
 		"session_start",
 		"before_agent_start",
@@ -176,7 +175,6 @@ test("Alt+i claims the top ready task as this session's agent and sends the impl
 
 for (const [key, action, prompt] of [
 	["alt+r", "refine", /Refine task task-refine/],
-	["alt+p", "plan", /Plan implementation for task task-plan/],
 ]) {
 	test(`${key} sends ${action} request for top ready task without claiming`, async (t) => {
 		const id = `task-${action}`;
@@ -679,7 +677,7 @@ test("unsupported ledgers stop triage and task creation with the same recovery g
 test("agent prompts guide the agent to the ledger tools, not CLI commands", () => {
 	const prompts = loadTlModule("pi/context/workflows.ts");
 	const texts = [
-		...["implement", "refine", "review", "plan"].map((action) => prompts.buildTaskWorkflowPrompt("task-a1b", action)),
+		...["implement", "refine"].map((action) => prompts.buildTaskWorkflowPrompt("task-a1b", action)),
 		prompts.buildTaskWorkflowPrompt("task-a1b", "implement", { claimed: true }),
 		prompts.buildCapturePrompt("- fix login"),
 		prompts.buildTriagePrompt(),

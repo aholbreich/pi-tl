@@ -461,26 +461,6 @@ test("\"r\" dispatches refine action", () => {
 	assert.deepEqual(selection, { action: "refine", id: "task-xyz" });
 });
 
-test("\"v\" dispatches review action", () => {
-	let selection;
-	const c = createComponent({
-		sections: [section("Ready", "○", ["task-1"])],
-		done: (r) => { selection = r; },
-	});
-	c.handleInput("v");
-	assert.deepEqual(selection, { action: "review", id: "task-1" });
-});
-
-test("\"p\" dispatches plan action", () => {
-	let selection;
-	const c = createComponent({
-		sections: [section("Ready", "○", ["task-2"])],
-		done: (r) => { selection = r; },
-	});
-	c.handleInput("p");
-	assert.deepEqual(selection, { action: "plan", id: "task-2" });
-});
-
 test("action dispatches the currently selected task after navigation", () => {
 	let selection;
 	const c = createComponent({

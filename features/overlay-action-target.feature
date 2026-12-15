@@ -11,7 +11,7 @@ Feature: Task summary action target
       | task-review | Review sign-in options   | Ready   |
       | task-login  | Add a sign-in form       | Ready   |
     When the developer views the task summary
-    Then only "task-review" shows the implement, refine and plan shortcuts
+    Then only "task-review" shows the implement and refine shortcuts
 
   Scenario: No shortcuts appear without a ready task
     Given the task summary contains these tasks:

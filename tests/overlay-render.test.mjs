@@ -105,7 +105,7 @@ test("renders task title", () => {
 test("renders the compact action legend below the first ready task only", () => {
 	const lines = render({ ...EMPTY, ready: [task("t1", "First ready"), task("t2", "Second ready")] });
 	const joined = lines.join("\n");
-	assert.match(joined, /Alt: i implement · r refine · p plan/);
+	assert.match(joined, /Alt: i implement · r refine/);
 	assert.doesNotMatch(joined, /\[Alt\+i\]Impl/);
 	// Legend appears once (right after t1, not again after t2).
 	const legendIndex = lines.findIndex((line) => line.includes("Alt: i implement"));
@@ -128,7 +128,7 @@ test("screenshot layout nests actions beneath the first Ready task, not Pending 
 	assert.deepEqual(lines.slice(1), [
 		"├─ ? task-pjt ▲ Plan tree feature support",
 		"├─ ○ task-ccv ▲ Human review",
-		"│    ↳ Alt: i implement · r refine · p plan",
+		"│    ↳ Alt: i implement · r refine",
 		"└─ ○ task-ll9 ▲ Layout testing",
 	]);
 });
@@ -150,7 +150,7 @@ test("the legend keeps a connector when a later section or overflow entry follow
 		ready: [task("t1", "Review")],
 		stale: Array.from({ length: 4 }, (_, i) => task(`s${i}`, "Expired claim")),
 	});
-	assert.equal(lines[2], "│    ↳ Alt: i implement · r refine · p plan");
+	assert.equal(lines[2], "│    ↳ Alt: i implement · r refine");
 	assert.match(lines.at(-1), /^└─ 1 more stale$/);
 });
 
@@ -164,7 +164,7 @@ test("a legend at the line limit is nested and does not leave a dangling outer c
 	});
 	assert.equal(lines.length, 12);
 	assert.match(lines[10], /^└─ ○ t1/);
-	assert.equal(lines[11], "     ↳ Alt: i implement · r refine · p plan");
+	assert.equal(lines[11], "     ↳ Alt: i implement · r refine");
 	assert.ok(!lines.some((line) => line.includes("t2")));
 });
 
@@ -187,7 +187,7 @@ test("nested legend stays dim and truncates within narrow widths", () => {
 		assert.match(legend, /^<dim>     ↳ Alt:.*<\/dim>$/);
 		const text = legend.replace(/<\/?dim>/g, "");
 		assert.ok(text.length <= width);
-		if (width < 41) assert.ok(text.endsWith("…"));
+		if (width < 34) assert.ok(text.endsWith("…"));
 	}
 });
 
@@ -243,7 +243,7 @@ test("shows 'N more' indicator for sections with excess tasks", () => {
 test("the last task branch closes above its subordinate action legend", () => {
 	const lines = render({ ...EMPTY, ready: [task("t1", "Single task")] });
 	assert.match(lines[1], /^└─ ○ t1/);
-	assert.equal(lines[2], "     ↳ Alt: i implement · r refine · p plan");
+	assert.equal(lines[2], "     ↳ Alt: i implement · r refine");
 	assert.doesNotMatch(lines.join("\n"), /├─/);
 });
 

@@ -58,7 +58,6 @@ Alt shortcuts act on the first ready task, the one with the `↳ Alt:` hint unde
 | --- | --- |
 | `Alt+I` | Claim the first ready task for this session and ask the agent to implement it |
 | `Alt+R` | Ask the agent to refine the first ready task |
-| `Alt+P` | Ask the agent to plan the first ready task |
 | `Alt+T` | Hide or show the summary |
 | `Alt+L` | Open the board |
 
@@ -92,7 +91,7 @@ tasks, blocked, pending and expired claims. Press `a` to include done and cancel
 | `Enter` or `d` | Open the task details: a fixed header with the task facts above the scrolling notes |
 | `a` | Switch between the focused view and all tasks |
 | `h` | In details: show or hide the task history at the end of the body |
-| `i` / `r` / `v` / `p` | Ask the agent to implement, refine, review or plan the task (`i` claims it first) |
+| `i` / `r` | Ask the agent to implement or refine the task (`i` claims it first) |
 | `e` | In details: edit the task body in the editor |
 | `m` | In details: edit the metadata (title, priority, type, tags, dependencies, references) in a form. Dependencies must be existing tasks and may not form a cycle |
 | `E` | In details: edit title, priority, type, tags, dependencies, references and body as one YAML front matter + markdown document. Problems are listed and the editor reopens with your text; nothing is saved until the document is valid |

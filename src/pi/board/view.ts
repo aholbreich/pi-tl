@@ -170,7 +170,7 @@ function keyHints(state: BoardState): KeyHint[][] {
 	const toggleHint = state.isShowingAll ? "focused" : "show all";
 	return [
 		[{ k: "n", d: "new" }, { k: "esc", d: "close" }, { k: "↑/↓", d: "nav" }, { k: "enter", d: "detail" }, { k: "a", d: toggleHint }],
-		[{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }],
+		[{ k: "i", d: "impl" }, { k: "r", d: "refine" }],
 	];
 }
 
@@ -190,8 +190,6 @@ function detailsKeyHints(state: BoardState): KeyHint[] {
 		status === "cancelled" && { k: "x", d: "remove" },
 		!NOT_IMPLEMENTABLE_STATUSES.has(status) && { k: "i", d: "impl" },
 		{ k: "r", d: "refine" },
-		{ k: "v", d: "review" },
-		{ k: "p", d: "plan" },
 		{ k: "h", d: "history" },
 		state.hasReferences && { k: "tab", d: "refs" },
 	];

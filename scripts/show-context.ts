@@ -14,7 +14,7 @@ for (const { name, description, promptSnippet, promptGuidelines, parameters } of
 }
 console.log(`\n# System addition (available ledger only)\n${LEDGER_CONTEXT}`);
 console.log("\n# On-demand user messages (examples)");
-for (const action of ["implement", "refine", "review", "plan"] as const) {
+for (const action of ["implement", "refine"] as const) {
 	console.log(`\n${buildTaskWorkflowPrompt("task-example", action)}`);
 }
 console.log(`\n${buildTaskWorkflowPrompt("task-example", "implement", { claimed: true })}`);

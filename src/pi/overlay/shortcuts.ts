@@ -15,7 +15,6 @@ const SHORTCUTS: readonly Shortcut[] = [
 	{ key: "alt+t", description: "Toggle task summary", run: ({ overlay }, ctx) => overlay.toggle(ctx) },
 	{ key: "alt+i", description: "Implement top ready Task Ledger task", run: implementTopReady },
 	readyWorkflow("alt+r", "refine", "Refine", "Alt+r"),
-	readyWorkflow("alt+p", "plan", "Plan", "Alt+p"),
 ];
 
 export function registerOverlayShortcuts(deps: ShortcutDeps): void {
