@@ -27,10 +27,10 @@ export function renderBoard(state: BoardState, theme: Theme, width: number): str
 		panel.borderTop(title),
 		panel.empty(),
 		panel.text("No tasks yet.", "text"),
-		panel.text("Press c to capture your first tasks.", "dim"),
+		panel.text("Press n to create your first task.", "dim"),
 		panel.empty(),
 		panel.separator(),
-		...keyHintLines(panel, theme, [[{ k: "c", d: "capture" }, { k: "Esc", d: "close" }]]),
+		...keyHintLines(panel, theme, [[{ k: "n", d: "new" }, { k: "Esc", d: "close" }]]),
 		panel.borderBottom(),
 	];
 	return [
@@ -169,7 +169,7 @@ function keyHints(state: BoardState): KeyHint[][] {
 	if (state.isShowingDetails) return chunk(detailsKeyHints(state), DETAILS_HINT_COLUMNS);
 	const toggleHint = state.isShowingAll ? "focused" : "show all";
 	return [
-		[{ k: "esc", d: "close" }, { k: "↑/↓", d: "nav" }, { k: "enter", d: "detail" }, { k: "a", d: toggleHint }],
+		[{ k: "n", d: "new" }, { k: "esc", d: "close" }, { k: "↑/↓", d: "nav" }, { k: "enter", d: "detail" }, { k: "a", d: toggleHint }],
 		[{ k: "i", d: "impl" }, { k: "r", d: "refine" }, { k: "v", d: "review" }, { k: "p", d: "plan" }],
 	];
 }
@@ -181,6 +181,7 @@ function detailsKeyHints(state: BoardState): KeyHint[] {
 	const hints: Array<KeyHint | false> = [
 		state.canAnswer && { k: "a", d: "answer" },
 		{ k: "esc/b", d: "back" },
+		{ k: "n", d: "follow-up" },
 		!isFinal && { k: "e", d: "edit body" },
 		!isFinal && { k: "o", d: "actions" },
 		!isFinal && { k: "m", d: "meta" },
@@ -207,7 +208,16 @@ function keyHintLines(panel: Panel, theme: Theme, rows: KeyHint[][]): string[] {
 
 	// If content doesn't fit in columns, render each row as a plain dim line.
 	if (widestCell * columns > Math.max(1, panel.innerWidth)) {
-		return rows.map((row) => panel.text(row.map(({ k, d }) => `${k} ${d}`).join("  "), "dim"));
+		return rows.flatMap(row => {
+			const lines = [""];
+			for (const { k, d } of row) {
+				const hint = `${k} ${d}`;
+				const next = `${lines.at(-1)}  ${hint}`.trim();
+				if (next.length > panel.innerWidth && lines.at(-1)) lines.push(hint);
+				else lines[lines.length - 1] = next;
+			}
+			return lines.map(line => panel.text(line, "dim"));
+		});
 	}
 
 	const columnWidth = Math.floor(panel.innerWidth / columns);

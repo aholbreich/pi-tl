@@ -15,8 +15,16 @@ Feature: Ledger onboarding
 
   Scenario: The developer starts capturing tasks from the empty board
     Given a repository with an empty task ledger
-    When the developer opens the board and presses c
-    Then the developer can capture the first tasks
+    When the developer creates "Fix login" from the board with n
+    Then the board selects the new task "Fix login"
+    And no model is called
+
+  Scenario: The developer approves only part of a suggested task list
+    Given a repository with an empty task ledger
+    When the developer requests suggestions for "Fix login and update documentation"
+    And the developer approves only the first suggestion
+    Then the board selects the new task "Fix login"
+    And the ledger does not contain "Update documentation"
 
   Scenario: The developer accepts the startup invitation
     Given a repository without a task ledger

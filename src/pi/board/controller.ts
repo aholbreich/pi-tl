@@ -13,7 +13,7 @@ type BoardLedger = Pick<LedgerPort, "readInventory" | "readDetails">;
 type BoardTui = { requestRender(): void };
 
 /** Load the ledger and show the board until the user closes it or picks an action. */
-export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionContext): Promise<BoardSelection | undefined> {
+export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionContext, focusId?: string): Promise<BoardSelection | undefined> {
 	const { cwd } = ctx;
 	let sections: BoardSection[];
 	try {
@@ -27,7 +27,7 @@ export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionCon
 	const dependencyStatuses = new Map(sections.flatMap(({ tasks }) => tasks.map((task) => [String(task.id), String(task.status)] as const)));
 	const loadDetails = (id: string) => ledger.readDetails(cwd, id, true).then(({ task, events }) => ({ task, events, dependencyStatuses }));
 	return ctx.ui.custom<BoardSelection | undefined>(
-		(tui, theme, _keybindings, done) => new TaskLedgerBoardComponent(tui, theme, sections, loadDetails, done),
+		(tui, theme, _keybindings, done) => new TaskLedgerBoardComponent(tui, theme, sections, loadDetails, done, focusId),
 		{
 			overlay: true,
 			overlayOptions: {
@@ -49,12 +49,13 @@ export class TaskLedgerBoardComponent {
 		sections: BoardSection[],
 		loadDetails: (id: string) => Promise<DetailsContent>,
 		done: (result: BoardSelection | undefined) => void,
+		focusId?: string,
 	) {
 		this.state = new BoardState(sections, BOARD_OVERLAY_WIDTH - PANEL_CHROME_WIDTH, {
 			requestRender: () => tui.requestRender(),
 			loadDetails,
 			done,
-		});
+		}, focusId);
 	}
 
 	render(width: number): string[] {

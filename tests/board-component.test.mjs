@@ -654,7 +654,7 @@ test("board with no tasks renders empty state gracefully", () => {
 
 test("board with only a zero-task section offers capture", () => {
 	const c = createComponent({ sections: [section("Ready", "○", [])] });
-	assert.match(renderLines(c), /c capture/);
+	assert.match(renderLines(c), /n new/);
 });
 
 // ---------------------------------------------------------------------------

@@ -2,7 +2,11 @@ import { After, Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import { createInitFixture } from "../../tests/init-fixture.mjs";
 
+import { captureDriver } from "../../tests/capture-fixture.mjs";
+
 interface InitWorld {
+  driver: ReturnType<typeof captureDriver>;
+  idea: string;
   initFixture: ReturnType<typeof createInitFixture>;
 }
 
@@ -30,8 +34,19 @@ When("the developer accepts the task ledger invitation at startup", async functi
   assert.equal(this.initFixture.prompts.length, 1);
 });
 
-When("the developer opens the board and presses c", async function (this: InitWorld) {
-  await this.initFixture.run(true, "c");
+When("the developer creates {string} from the board with n", async function (this: InitWorld, title: string) {
+  this.driver = captureDriver(this.initFixture);
+  await this.driver.play("n", title + "\r");
+});
+
+When("the developer requests suggestions for {string}", function (this: InitWorld, idea: string) {
+  this.idea = idea;
+  this.driver = captureDriver(this.initFixture, { drafts: [{ title: "Fix login" }, { title: "Update documentation" }] });
+});
+
+When("the developer approves only the first suggestion", async function (this: InitWorld) {
+  await this.driver.play("n", this.idea + "\t", ["\x1b[B", " ", "\r"]);
+  assert.equal(this.driver.calls.length, 1);
 });
 
 When("the developer presses Alt+L and confirms task ledger initialization", async function (this: InitWorld) {
@@ -72,12 +87,21 @@ Then("the task summary is not refreshed", function (this: InitWorld) {
 });
 
 Then("the empty board offers task capture", function (this: InitWorld) {
-  assert.match(this.initFixture.boards[0], /Press c to capture your first tasks/);
+  assert.match(this.initFixture.boards[0], /Press n to create your first task/);
 });
 
-Then("the developer can capture the first tasks", function (this: InitWorld) {
-  assert.equal(this.initFixture.editors.length, 1);
-  assert.match(this.initFixture.messages[0], /Fix login/);
+Then("the board selects the new task {string}", async function (this: InitWorld, title: string) {
+  const task = (await this.driver.tasks()).find(task => task.title === title);
+  assert.ok(task);
+  assert.ok(this.driver.screens.at(-1)?.includes(`Task Ledger Board - ${task.id}`));
+});
+
+Then("no model is called", function (this: InitWorld) {
+  assert.equal(this.driver.calls.length, 0);
+});
+
+Then("the ledger does not contain {string}", async function (this: InitWorld, title: string) {
+  assert.ok(!(await this.driver.tasks()).some(task => task.title === title));
 });
 
 Then("the developer is not asked to confirm initialization", function (this: InitWorld) {

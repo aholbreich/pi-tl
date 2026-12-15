@@ -9,7 +9,7 @@ import { detailsLayout, type DetailsContent, type DetailsLayout } from "./detail
 const MAX_VISIBLE_TASKS = 8;
 const MAX_VISIBLE_DETAIL_LINES = 18;
 
-export type BoardSelection = { action: "capture" } | {
+export type BoardSelection = { action: "new"; related?: string; previous?: string } | {
 	action: WorkflowAction | LifecycleAction;
 	id: string;
 };
@@ -67,12 +67,18 @@ export class BoardState {
 		/** Characters available per details line; needed to know how far details can scroll. */
 		private detailsWidth: number,
 		private readonly callbacks: BoardCallbacks,
+		focusId?: string,
 	) {
 		this.focusedEntries = boardEntries(sections.filter((section) => !isClosedSection(section.label)));
 		this.allEntries = boardEntries(sections);
 		// Also open closed-only ledgers in all-mode, rather than an empty list.
 		// Preserve the existing single-active-task auto-expand behavior.
 		this.showAll = this.focusedEntries.length <= 1 && this.allEntries.length > this.focusedEntries.length;
+		if (focusId) {
+			if (!this.focusedEntries.some(entry => entry.id === focusId)) this.showAll = true;
+			this.selectedIndex = Math.max(0, this.entries().findIndex(entry => entry.id === focusId));
+			this.listOffset = Math.max(0, this.selectedIndex - MAX_VISIBLE_TASKS + 1);
+		}
 	}
 
 	get isEmpty(): boolean {
@@ -124,10 +130,11 @@ export class BoardState {
 			else this.callbacks.done(undefined);
 			return;
 		}
-		if (this.isEmpty) {
-			if (data === "c") this.callbacks.done({ action: "capture" });
+		if (data === "n") {
+			this.callbacks.done({ action: "new", ...(this.selected && { previous: this.selected.id }), ...(this.detailsTaskId && { related: this.detailsTaskId }) });
 			return;
 		}
+		if (this.isEmpty) return;
 		const handled = this.isShowingDetails ? this.handleDetailsInput(data) : this.handleListInput(data);
 		if (handled) return;
 		if (isEnter(data) || data === "d") {
@@ -233,7 +240,7 @@ export class BoardState {
 		this.callbacks.requestRender();
 	}
 
-	private finish(action: BoardSelection["action"]): void {
+	private finish(action: WorkflowAction | LifecycleAction): void {
 		if (this.selected) this.callbacks.done({ action, id: this.selected.id });
 	}
 }

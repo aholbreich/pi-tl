@@ -5,7 +5,7 @@ import type { LedgerPort } from "../../application/ledger-port.js";
 import { claimThenPrompt } from "../../application/use-cases/claim-then-prompt.js";
 import type { EditAction } from "../../domain/actions.js";
 import { agentActor } from "../../domain/claims.js";
-import { captureCommand } from "./capture.js";
+import { newTasks } from "../capture/new-tasks.js";
 import { confirmAndRunLifecycleAction } from "./lifecycle.js";
 import { editTask } from "./task-edit-forms.js";
 import { editTaskMetadata } from "./task-metadata-form.js";
@@ -27,29 +27,37 @@ type EditLedger = Pick<LedgerPort, "readInventory" | "readTask" | "changeAs">;
 async function openBoardAndHandleSelection(
 	deps: CommandDeps, ctx: ExtensionContext,
 ): Promise<void> {
-	const { pi, ledger, onLedgerChanged } = deps;
+	let focusId: string | undefined;
 	// Re-open the board after lifecycle actions (cancel/remove) so the developer
 	// can continue browsing without the board losing keyboard focus.
 	while (true) {
-		const selection = await openTaskLedgerBoard(ledger, ctx);
+		const selection = await openTaskLedgerBoard(deps.ledger, ctx, focusId);
 		if (!selection) return;
-		if (selection.action === "capture") return captureCommand.handler(deps, "", ctx);
-		const { action, id } = selection;
-
-		if (isEditAction(action)) {
-			await editSelection(deps, ctx, action, id);
+		if (selection.action === "new") {
+			focusId = await newTasks(deps, ctx, selection.related) ?? selection.previous;
 			continue;
 		}
-		if (action === "cancel" || action === "remove") {
-			await confirmAndRunLifecycleAction(ledger, ctx, action, id, onLedgerChanged);
-			continue;
-		}
-		if (action !== "implement") {
-			requestWorkflow(pi, ctx, action, id);
-			return;
-		}
-		if (await implementSelection(deps, ctx, id)) return;
+		if (await handleTaskAction(deps, ctx, selection)) return;
 	}
+}
+
+/** Return true when the board hands work to the agent. */
+async function handleTaskAction(
+	deps: CommandDeps, ctx: ExtensionContext, { action, id }: Exclude<BoardSelection, { action: "new" }>,
+): Promise<boolean> {
+	const { pi, ledger, onLedgerChanged } = deps;
+
+	if (isEditAction(action)) {
+		await editSelection(deps, ctx, action, id);
+		return false;
+	}
+	if (action === "cancel" || action === "remove") {
+		await confirmAndRunLifecycleAction(ledger, ctx, action, id, onLedgerChanged);
+		return false;
+	}
+	if (action === "implement") return implementSelection(deps, ctx, id);
+	requestWorkflow(pi, ctx, action, id);
+	return true;
 }
 
 /** Like Alt+I, claim first. A rejected claim keeps the board open. */

@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { LedgerPort } from "../../application/ledger-port.js";
 
 type BoardActionLedger = Pick<LedgerPort, "readInventory" | "readDetails" | "readTask" | "claim" | "cancel" | "remove" | "changeAs">;
-export type CommandLedger = BoardActionLedger & Pick<LedgerPort, "discover" | "init">;
+export type CommandLedger = BoardActionLedger & Pick<LedgerPort, "writeSteps">;
 
 type ShortcutKey = Parameters<ExtensionAPI["registerShortcut"]>[0];
 

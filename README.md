@@ -33,8 +33,7 @@ pi install npm:@aholbreich/pi-tl
 
 1. Install the extension: `pi install npm:@aholbreich/pi-tl`. Add `-l` to install it for the current project only.
 2. Start Pi in a Git repository and accept the invitation to create `.tl/`, or press `Alt+L` when you're ready.
-3. On the empty board, press `c` to capture rough todos. You can also run `/tl-capture` at any time.
-   The agent proposes tasks and waits for your approval before creating them.
+3. Press `n` on the board. Type a title and press `Enter` for immediate creation, or `Tab` for AI suggestions.
 4. Press `Alt+I` to start the top ready task, or `Alt+L` to open the board.
 
 Pi uses an existing ledger in the current directory or a parent. Otherwise, interactive startup offers setup at
@@ -65,6 +64,20 @@ Alt shortcuts act on the first ready task, the one with the `↳ Alt:` hint unde
 
 If the claim fails, for example because someone else just took the task, nothing is sent to the agent.
 
+## Create tasks on the board
+
+Press `Alt+L`, then `n`. From task details, `n` starts a follow-up referencing that task (not a blocking dependency).
+
+- **Enter** saves the title directly as `human`. No model is called.
+- **Tab** asks the current Pi model for drafts. Paste several ideas for a batch, or leave the field blank to
+  suggest unfinished work from the conversation. Only this action sends the idea, recent user/assistant text,
+  the related task's title and description (if any), and up to 100 ledger IDs and titles to the model.
+- **Review:** `↑/↓` select a draft, `j/k` scroll its preview, `Space` toggle inclusion, `e` edit fields and
+  description, `Tab` retry, `Esc` go back. Possible duplicates start unchecked: `Space` creates separately,
+  `m` appends the title and description as a note, `f` creates a follow-up referencing the match.
+- **Enter** applies only selected changes and returns to the board with the first saved task selected.
+  Drafts never go to the main chat. Use `/tl-capture` for a conversation with the agent instead.
+
 ## The board
 
 `Alt+L` or `/tl-board` opens the board. The focused view shows unfinished work: in progress, ready, waiting on other
@@ -73,6 +86,7 @@ tasks, blocked, pending and expired claims. Press `a` to include done and cancel
 | Key | Action |
 | --- | --- |
 | `↑`/`↓` or `k`/`j` | Move through the list, or scroll the body of the task details (the header stays in place) |
+| `n` | New task, or a follow-up when viewing details |
 | `Enter` or `d` | Open the task details: a fixed header with the task facts above the scrolling notes |
 | `a` | Switch between the focused view and all tasks |
 | `h` | In details: show or hide the task history at the end of the body |
