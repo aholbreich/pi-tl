@@ -78,6 +78,8 @@ Press `Alt+L`, then `n`. From task details, `n` starts a follow-up referencing t
 - **Enter** applies only selected changes and returns to the board with the first saved task selected.
   Drafts never go to the main chat. Use `/tl-capture` for a conversation with the agent instead.
 
+![AI draft preview: two recipe tasks selected and a possible duplicate skipped](docs/images/tl-drafts.png)
+
 ## The board
 
 `Alt+L` or `/tl-board` opens the board. The focused view shows unfinished work: in progress, ready, waiting on other

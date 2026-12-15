@@ -878,3 +878,4 @@
 {"time":"2026-12-15T15:35:04Z","actor":"human","event":"created","task_id":"task-mt0"}
 {"time":"2026-12-15T15:36:14Z","actor":"pi:01a279f2-e18d-7777-ba5b-891234f8d7c9","event":"claimed","task_id":"task-mt0"}
 {"time":"2026-12-15T15:36:21Z","actor":"pi:01a279f2-e18d-7777-ba5b-891234f8d7c9","event":"claim_renewed","task_id":"task-mt0"}
+{"time":"2026-12-15T15:39:02Z","actor":"pi:01a279f2-e18d-7777-ba5b-891234f8d7c9","event":"note_added","task_id":"task-mt0"}
