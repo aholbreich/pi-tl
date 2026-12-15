@@ -47,7 +47,7 @@ Lint uses TypeScript's type information to flag ignored promises, promises used 
 
 Every branch push, pull request and release tag runs `npm ci` and `npm run verify` on Node 24. A separate `go-interop` job, also run before publishing a tag, builds the pinned `tl` CLI and runs `npm run test:interop`: the CLI and the extension work on the same ledgers, and their claims exclude each other. Any failure blocks, including Knip findings, and a failing tag is not published.
 
-The package smoke test needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and, with an empty `PATH`, runs `/tl-init`, `/tl-board` and the agent tools through creating, linking, claiming, noting, handing off, closing and reading history. It doesn't call a model or run `tl`.
+The package smoke test needs Bash and npm registry access: it packs the extension, installs the tarball with the locked Pi peer versions in a temporary project, and, with an empty `PATH`, runs `/tl-board` (including setup) and the agent tools through creating, linking, claiming, noting, handing off, closing and reading history. It doesn't call a model or run `tl`.
 
 CodeQL scans pull requests and `main` for security problems. Dependabot proposes weekly npm and GitHub Actions updates.
 

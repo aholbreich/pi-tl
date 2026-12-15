@@ -9,7 +9,7 @@ import { detailsLayout, type DetailsContent, type DetailsLayout } from "./detail
 const MAX_VISIBLE_TASKS = 8;
 const MAX_VISIBLE_DETAIL_LINES = 18;
 
-export type BoardSelection = {
+export type BoardSelection = { action: "capture" } | {
 	action: WorkflowAction | LifecycleAction;
 	id: string;
 };
@@ -41,7 +41,7 @@ const DETAILS_ACTION_KEYS: ReadonlyMap<string, LifecycleAction> = new Map([
 	["c", "cancel"], ["x", "remove"], ["e", "edit-body"], ["m", "edit-metadata"], ["E", "edit-raw"], ["o", "edit"],
 ]);
 
-export function boardEntries(sections: BoardSection[]): BoardEntry[] {
+function boardEntries(sections: BoardSection[]): BoardEntry[] {
 	return sections.flatMap(({ label, tasks }) =>
 		tasks.flatMap((task) => typeof task.id === "string" && task.id ? [{ section: label, id: task.id, task }] : []),
 	);
@@ -73,6 +73,10 @@ export class BoardState {
 		// Also open closed-only ledgers in all-mode, rather than an empty list.
 		// Preserve the existing single-active-task auto-expand behavior.
 		this.showAll = this.focusedEntries.length <= 1 && this.allEntries.length > this.focusedEntries.length;
+	}
+
+	get isEmpty(): boolean {
+		return this.allEntries.length === 0;
 	}
 
 	get isShowingAll(): boolean {
@@ -118,6 +122,10 @@ export class BoardState {
 		if (isEscape(data) || data === "q") {
 			if (this.isShowingDetails) this.backToList();
 			else this.callbacks.done(undefined);
+			return;
+		}
+		if (this.isEmpty) {
+			if (data === "c") this.callbacks.done({ action: "capture" });
 			return;
 		}
 		const handled = this.isShowingDetails ? this.handleDetailsInput(data) : this.handleListInput(data);

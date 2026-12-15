@@ -1,7 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { boardCommand } from "./board.js";
 import { captureCommand } from "./capture.js";
-import { initCommand } from "./init.js";
 import { triageCommand } from "./triage.js";
 import type { CommandDeps, CommandLedger, SlashCommand } from "./types.js";
 
@@ -9,7 +8,6 @@ const COMMANDS: readonly SlashCommand[] = [
 	captureCommand,
 	triageCommand,
 	boardCommand,
-	initCommand,
 ];
 
 /**
@@ -19,17 +17,20 @@ const COMMANDS: readonly SlashCommand[] = [
  * They are different from tools: tools are called by the model, commands are
  * usually called directly by the user.
  */
-export function registerTlCommands(pi: ExtensionAPI, ledger: CommandLedger, onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>): void {
+export function registerTlCommands(pi: ExtensionAPI, ledger: CommandLedger, ensure: (ctx: ExtensionContext) => Promise<boolean>, onLedgerChanged?: (ctx: ExtensionContext) => Promise<void>): void {
 	const deps: CommandDeps = { pi, ledger, onLedgerChanged };
 	for (const command of COMMANDS) {
+		const handler = async (args: string, ctx: ExtensionContext) => {
+			if (await ensure(ctx)) await command.handler(deps, args, ctx);
+		};
 		pi.registerCommand(command.name, {
 			description: command.description,
-			handler: (args, ctx) => command.handler(deps, args, ctx),
+			handler,
 		});
 		if (command.shortcut) {
 			pi.registerShortcut(command.shortcut.key, {
 				description: command.shortcut.description,
-				handler: (ctx) => command.handler(deps, "", ctx),
+				handler: (ctx) => handler("", ctx),
 			});
 		}
 	}

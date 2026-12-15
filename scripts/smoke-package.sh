@@ -29,12 +29,12 @@ process.env.PATH = ''; // Everything below must work without the tl CLI.
 const notices = [];
 const statuses = new Map();
 const ui = { notify: (...args) => notices.push(args), confirm: async () => true, setStatus: (key, text) => statuses.set(key, text), setWidget: () => {}, theme: { fg: (_color, text) => text } };
-const commands = extensions.find(extension => extension.commands.has('tl-init')).commands;
-await commands.get('tl-init').handler('', { cwd: process.cwd(), hasUI: true, ui });
+let opened = false;
+ui.custom = async () => { opened = true; };
+await board.handler('', { cwd: process.cwd(), mode: 'tui', hasUI: true, ui });
 assert.deepEqual(notices.at(-1), [`Initialized task ledger in ${process.cwd()}.`, 'info']);
 assert.equal(statuses.get('pi-tl'), 'tl: 0r', 'Expected the task summary to read the new ledger without tl');
-await board.handler('', { cwd: process.cwd(), ui });
-assert.deepEqual(notices.at(-1), ['No task ledger tasks found.', 'info']);
+assert.ok(opened, 'Expected the empty board to open immediately after setup');
 console.log('Packed extension initialized a ledger and read it with /tl-board');
 
 // Full agent workflow through the packed tools, still without tl on PATH:

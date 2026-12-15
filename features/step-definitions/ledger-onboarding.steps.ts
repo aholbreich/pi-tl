@@ -20,6 +20,25 @@ Given("a repository whose ledger path is taken by a file", function (this: InitW
   this.initFixture.blockLedgerPath();
 });
 
+Given("a repository with an empty task ledger", async function (this: InitWorld) {
+  this.initFixture = createInitFixture();
+  await this.initFixture.makeParentLedger();
+});
+
+When("the developer accepts the task ledger invitation at startup", async function (this: InitWorld) {
+  await this.initFixture.start();
+  assert.equal(this.initFixture.prompts.length, 1);
+});
+
+When("the developer opens the board and presses c", async function (this: InitWorld) {
+  await this.initFixture.run(true, "c");
+});
+
+When("the developer presses Alt+L and confirms task ledger initialization", async function (this: InitWorld) {
+  await this.initFixture.run(true);
+  assert.equal(this.initFixture.confirmations.length, 1);
+});
+
 When("the developer confirms task ledger initialization", async function (this: InitWorld) {
   await this.initFixture.run(true);
 });
@@ -28,7 +47,7 @@ When("the developer declines task ledger initialization", async function (this: 
   await this.initFixture.run(false);
 });
 
-When("the developer requests task ledger initialization", async function (this: InitWorld) {
+When("the developer opens the board from the package directory", async function (this: InitWorld) {
   await this.initFixture.run();
 });
 
@@ -52,8 +71,13 @@ Then("the task summary is not refreshed", function (this: InitWorld) {
   assert.equal(this.initFixture.refreshCount(), 0);
 });
 
-Then("the developer is told that a task ledger already exists", function (this: InitWorld) {
-  assert.ok(this.initFixture.notifications.some(({ message, level }) => level === "info" && /already exists/.test(message)));
+Then("the empty board offers task capture", function (this: InitWorld) {
+  assert.match(this.initFixture.boards[0], /Press c to capture your first tasks/);
+});
+
+Then("the developer can capture the first tasks", function (this: InitWorld) {
+  assert.equal(this.initFixture.editors.length, 1);
+  assert.match(this.initFixture.messages[0], /Fix login/);
 });
 
 Then("the developer is not asked to confirm initialization", function (this: InitWorld) {
@@ -65,6 +89,6 @@ Then("the developer is told that initialization failed", function (this: InitWor
   assert.ok(!this.initFixture.notifications.some(({ message }) => /Initialized task ledger/.test(message)));
 });
 
-After({ tags: "@tl-init" }, function (this: InitWorld) {
+After({ tags: "@ledger-onboarding" }, function (this: InitWorld) {
   this.initFixture?.cleanup();
 });

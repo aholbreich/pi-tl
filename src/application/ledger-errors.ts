@@ -1,7 +1,7 @@
 const guidance = {
 	INVALID_INPUT: "Invalid input. Check the task ID and arguments before trying again.",
 	LEDGER_ALREADY_EXISTS: "A ledger already exists. Open it with /tl-board instead of initializing it again.",
-	LEDGER_NOT_FOUND: "No task ledger found. Run /tl-init first.",
+	LEDGER_NOT_FOUND: "No task ledger found. Open /tl-board to initialize it.",
 	UNSUPPORTED_LEDGER: "Unsupported ledger. Use an extension that supports this ledger format; do not reinitialize it.",
 	INVALID_LEDGER: "Invalid ledger. Inspect the ledger files before making changes; do not reinitialize it.",
 	TASK_NOT_FOUND: "Task not found. Refresh /tl-board and check the task ID.",

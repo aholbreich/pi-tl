@@ -23,6 +23,16 @@ type Segment = { text: string; color: TaskVisualColor };
 export function renderBoard(state: BoardState, theme: Theme, width: number): string[] {
 	const panel = new Panel(theme, width);
 	const title = state.selected ? `Task Ledger Board - ${state.selected.id}` : "Task Ledger Board";
+	if (state.isEmpty) return [
+		panel.borderTop(title),
+		panel.empty(),
+		panel.text("No tasks yet.", "text"),
+		panel.text("Press c to capture your first tasks.", "dim"),
+		panel.empty(),
+		panel.separator(),
+		...keyHintLines(panel, theme, [[{ k: "c", d: "capture" }, { k: "Esc", d: "close" }]]),
+		panel.borderBottom(),
+	];
 	return [
 		panel.borderTop(title),
 		panel.empty(),

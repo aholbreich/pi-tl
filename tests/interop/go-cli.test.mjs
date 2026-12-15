@@ -72,11 +72,11 @@ test("a ledger the extension initialized passes tl doctor and works with CLI-cre
 	const { tools, commands } = registerExtension();
 	const notices = [];
 	const ctx = {
-		cwd, hasUI: false, signal: undefined, sessionManager: { getSessionId: () => SESSION },
-		ui: { confirm: async () => true, notify: (message, level) => notices.push({ message, level }) },
+		cwd, hasUI: true, mode: "tui", signal: undefined, sessionManager: { getSessionId: () => SESSION },
+		ui: { custom: async () => {}, setStatus() {}, setWidget() {}, theme: { fg: (_, t) => t }, confirm: async () => true, notify: (message, level) => notices.push({ message, level }) },
 	};
 
-	await commands.get("tl-init").handler("", ctx);
+	await commands.get("tl-board").handler("", ctx);
 
 	assert.deepEqual(notices.map(({ level }) => level), ["info"], JSON.stringify(notices));
 	assert.deepEqual(cliJson(cwd, "doctor"), []);

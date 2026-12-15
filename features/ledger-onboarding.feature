@@ -1,5 +1,5 @@
-@tl-init
-Feature: Task ledger initialization
+@ledger-onboarding
+Feature: Ledger onboarding
   As a developer starting to track work in a repository
   I want Pi to create the task ledger after I confirm it
   So that I can start tracking work in that repository
@@ -8,9 +8,20 @@ Feature: Task ledger initialization
   Scenario: The developer can initialize a task ledger with Pi alone
     Given a repository without a task ledger
     And the tl CLI is not installed
-    When the developer confirms task ledger initialization
+    When the developer presses Alt+L and confirms task ledger initialization
     Then a task ledger exists in the repository
     And the task summary is refreshed
+    And the empty board offers task capture
+
+  Scenario: The developer starts capturing tasks from the empty board
+    Given a repository with an empty task ledger
+    When the developer opens the board and presses c
+    Then the developer can capture the first tasks
+
+  Scenario: The developer accepts the startup invitation
+    Given a repository without a task ledger
+    When the developer accepts the task ledger invitation at startup
+    Then a task ledger exists in the repository
 
   Scenario: Declining initialization leaves the repository unchanged
     Given a repository without a task ledger
@@ -19,8 +30,8 @@ Feature: Task ledger initialization
 
   Scenario: A ledger in a parent directory is not initialized again
     Given a package directory inside a repository with a task ledger
-    When the developer requests task ledger initialization
-    Then the developer is told that a task ledger already exists
+    When the developer opens the board from the package directory
+    Then the empty board offers task capture
     And the developer is not asked to confirm initialization
     And no task ledger exists in the package directory
 

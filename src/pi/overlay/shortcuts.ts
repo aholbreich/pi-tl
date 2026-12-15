@@ -7,7 +7,7 @@ import type { WorkflowAction } from "../../domain/actions.js";
 import { buildTaskWorkflowPrompt } from "../context/workflows.js";
 import type { TaskSummaryController } from "./controller.js";
 
-type ShortcutDeps = { pi: ExtensionAPI; ledger: Pick<LedgerPort, "claim">; overlay: TaskSummaryController };
+type ShortcutDeps = { pi: ExtensionAPI; ledger: Pick<LedgerPort, "claim">; overlay: TaskSummaryController; ensure: (ctx: ExtensionContext) => Promise<boolean> };
 type Shortcut = { key: KeyId; description: string; run: (deps: ShortcutDeps, ctx: ExtensionContext) => Promise<void> };
 
 /** Keyboard shortcuts for the overlay; add one entry per shortcut. */
@@ -20,7 +20,12 @@ const SHORTCUTS: readonly Shortcut[] = [
 
 export function registerOverlayShortcuts(deps: ShortcutDeps): void {
 	for (const shortcut of SHORTCUTS) {
-		deps.pi.registerShortcut(shortcut.key, { description: shortcut.description, handler: (ctx) => shortcut.run(deps, ctx) });
+		deps.pi.registerShortcut(shortcut.key, {
+			description: shortcut.description,
+			handler: async (ctx) => {
+				if (await deps.ensure(ctx)) await shortcut.run(deps, ctx);
+			},
+		});
 	}
 }
 

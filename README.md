@@ -32,10 +32,17 @@ pi install npm:@aholbreich/pi-tl
 ## Quick start
 
 1. Install the extension: `pi install npm:@aholbreich/pi-tl`. Add `-l` to install it for the current project only.
-2. Start Pi in your repository and run `/tl-init` to create a ledger. Skip this if the repository already has `.tl/`.
-3. Run `/tl-capture`, jot down rough todos, and let the agent turn them into tasks. Nothing is created until you
-   approve.
+2. Start Pi in a Git repository and accept the invitation to create `.tl/`, or press `Alt+L` when you're ready.
+3. On the empty board, press `c` to capture rough todos. You can also run `/tl-capture` at any time.
+   The agent proposes tasks and waits for your approval before creating them.
 4. Press `Alt+I` to start the top ready task, or `Alt+L` to open the board.
+
+Pi uses an existing ledger in the current directory or a parent. Otherwise, interactive startup offers setup at
+the Git root. **Not now** skips this session. **Don't ask again for this project** skips future startup prompts
+for this checkout. Pi stores that choice under `pi-tl/dismissed/` in your Pi agent directory, outside the repository.
+
+Commands and shortcuts still offer setup on demand and continue after confirmation. Outside Git, setup is only
+on demand and uses the current directory. Headless sessions and agent tools never prompt for setup.
 
 You need Pi with a configured model and Node.js 22.19 or newer, 24 or 26. Upgrading from 0.6 or earlier? Read
 [Upgrading to 1.0](docs/upgrade-1.0.md): the `tl` CLI is no longer needed, and `tl_bulk_create` was replaced by
@@ -104,7 +111,6 @@ twice. Only you can remove tasks or create a ledger.
 | `/tl-capture [todos]` | Open an editor for rough todos. The agent proposes clean tasks and creates them after you approve |
 | `/tl-triage` | Ask the agent to review the ledger for duplicates, gaps, stale work and missing dependencies. Nothing changes until you approve |
 | `/tl-board` | Open the board, like `Alt+L` |
-| `/tl-init` | Create `.tl/` in the current directory after you confirm. Never touches an existing ledger |
 
 ## Working with the tl CLI and other tools
 

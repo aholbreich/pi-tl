@@ -18,7 +18,7 @@ src/
     sdk-adapter.ts      # the only module that imports @aholbreich/tl-sdk
     create-ledger-port.ts, ledger-discovery.ts, ledger-changes.ts  # port construction, .tl discovery, change watching
   pi/
-    commands/           # slash commands (/tl-board, /tl-init, /tl-capture, /tl-triage), dialogs and edit forms
+    commands/           # slash commands (/tl-board, /tl-capture, /tl-triage), dialogs and edit forms
     tools/              # agent tools (tl_find, tl_task, tl_claim, tl_update, tl_create, tl_refine)
     board/              # board controller, state and key input, panel view, task details and markdown rendering
     overlay/            # passive task overlay: refresh controller, shortcuts, view

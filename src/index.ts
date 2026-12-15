@@ -1,4 +1,6 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { projectPreferences } from "./infrastructure/project-preferences.js";
+import { createOnboarding } from "./pi/commands/onboarding.js";
 import { LEDGER_CONTEXT } from "./pi/context/system.js";
 import { registerTlCommands } from "./pi/commands/register.js";
 import { TaskSummaryController } from "./pi/overlay/controller.js";
@@ -16,10 +18,13 @@ import { registerOverlayShortcuts } from "./pi/overlay/shortcuts.js";
 export default function taskLedgerExtension(pi: ExtensionAPI): void {
 	const ledger = createLedgerPort();
 	const overlay = new TaskSummaryController(ledger);
+	const refresh = (ctx: ExtensionContext) => overlay.refresh(ctx);
+	const ensure = createOnboarding(ledger, projectPreferences(getAgentDir()), refresh);
 
 	// Update the footer/status line and live overlay when a session starts or reloads.
-	pi.on("session_start", async (_event, ctx) => {
-		await overlay.refresh(ctx);
+	pi.on("session_start", async (event, ctx) => {
+		if (event.reason === "startup" && ctx.hasUI && ctx.mode === "tui") await ensure(ctx, true);
+		await refresh(ctx);
 	});
 
 	// Add TaskLedger guidance to the system prompt only for repositories that
@@ -47,7 +52,7 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 		overlay.dispose();
 	});
 
-	registerOverlayShortcuts({ pi, ledger, overlay });
+	registerOverlayShortcuts({ pi, ledger, overlay, ensure });
 	registerTlTools(pi, ledger);
-	registerTlCommands(pi, ledger, async (ctx) => overlay.refresh(ctx));
+	registerTlCommands(pi, ledger, ensure, refresh);
 }

@@ -11,7 +11,7 @@ const { LedgerFailure, ledgerErrorMessage } = loadTlModule("application/ledger-e
 for (const [code, expected] of Object.entries({
 	INVALID_INPUT: /check the task ID and arguments/i,
 	LEDGER_ALREADY_EXISTS: /already exists.*open it with \/tl-board/i,
-	LEDGER_NOT_FOUND: /no task ledger.*\/tl-init/i,
+	LEDGER_NOT_FOUND: /no task ledger.*\/tl-board/i,
 	UNSUPPORTED_LEDGER: /unsupported ledger.*supports this ledger format/i,
 	INVALID_LEDGER: /invalid ledger.*inspect the ledger files/i,
 	TASK_NOT_FOUND: /not found.*refresh \/tl-board/i,

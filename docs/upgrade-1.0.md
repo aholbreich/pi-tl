@@ -1,13 +1,13 @@
 # Upgrading to pi-tl 1.0.0
 
 pi-tl 1.0.0 works with task ledgers through the bundled [tl TypeScript SDK](https://github.com/aholbreich/tl-sdk-typescript)
-(`@aholbreich/tl-sdk` 0.12.2). **The `tl` CLI is no longer needed**: not for browsing, `/tl-init`, board actions, shortcuts or
+(`@aholbreich/tl-sdk` 0.12.2). **The `tl` CLI is no longer needed**: not for browsing, setup, board actions, shortcuts or
 the agent. The extension runs no processes.
 
 ## What changes for you
 
 - **No CLI requirement.** Start Pi anywhere inside a repository with a `.tl/` ledger (format version 1). The nearest ledger in the
-  current or a parent directory is used. `/tl-init` creates one after confirmation and never touches an existing ledger.
+  current or a parent directory is used. `/tl-board` offers to create one after confirmation and never replaces an existing ledger.
 - **Agent tools replace CLI commands.** The agent now uses six tools instead of running `tl` in bash: `tl_find`, `tl_task`,
   `tl_claim`, `tl_update`, `tl_create` and `tl_refine` (see [the design](agent-tool-surface.md)).
   - **Breaking:** `tl_bulk_create` was removed. Prompts, skills or `AGENTS.md` files that name it should use `tl_create`, which

@@ -1,6 +1,6 @@
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { groupIntoSections, type BoardSection } from "../../domain/sections.js";
-import { boardEntries, BoardState, type BoardSelection } from "./state.js";
+import { BoardState, type BoardSelection } from "./state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./view.js";
 import { ledgerErrorMessage } from "../../application/ledger-errors.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
@@ -21,10 +21,6 @@ export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionCon
 		sections = groupIntoSections(inventory, ready, stale);
 	} catch (error) {
 		ctx.ui.notify(ledgerErrorMessage(error), "error");
-		return undefined;
-	}
-	if (boardEntries(sections).length === 0) {
-		ctx.ui.notify("No task ledger tasks found.", "info");
 		return undefined;
 	}
 

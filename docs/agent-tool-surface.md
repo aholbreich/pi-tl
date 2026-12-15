@@ -44,7 +44,7 @@ Multi-step tools write sequentially and stop at the first failure. They report c
 
 ## UI-only (no agent tool)
 
-- **Initialize** (`/tl-init`): creates a repository-level directory, so it is a human decision.
+- **Initialize** (interactive startup or first use): creates a repository-level directory, so it is a human decision.
 - **Remove**: destructive; the board does it as `human` after confirmation.
 - **Overriding another actor's claim**: the SDK has no override, by design.
 

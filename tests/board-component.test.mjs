@@ -649,12 +649,12 @@ test("overflowing summary keeps Done and Cancelled and elides the middle", () =>
 test("board with no tasks renders empty state gracefully", () => {
 	const c = createComponent({ sections: [] });
 	assert.match(renderLines(c), /Task Ledger Board/);
-	assert.match(renderLines(c), /No visible tasks/);
+	assert.match(renderLines(c), /No tasks yet/);
 });
 
-test("board with a zero-task section still shows its zero count", () => {
+test("board with only a zero-task section offers capture", () => {
 	const c = createComponent({ sections: [section("Ready", "○", [])] });
-	assert.match(renderLines(c), /○ Ready 0/);
+	assert.match(renderLines(c), /c capture/);
 });
 
 // ---------------------------------------------------------------------------

@@ -72,7 +72,7 @@ function makeCommandContext({ hasUI = true, selectChoice, selectChoices, editorT
 test("extension registers current tools, slash commands, and shortcuts", () => {
 	const { tools, commands, handlers, shortcuts } = registerExtension();
 
-	assert.deepEqual([...commands.keys()], ["tl-capture", "tl-triage", "tl-board", "tl-init"]);
+	assert.deepEqual([...commands.keys()], ["tl-capture", "tl-triage", "tl-board"]);
 	assert.ok(!commands.has("tl-ready"));
 	assert.ok(!commands.has("tl-show"));
 	assert.ok(!commands.has("tl-list-all"));
@@ -296,7 +296,9 @@ test("shared task row renderer omits status words and colors tags separately", (
 	assert.match(row[0].text, /\[muted\] #ux\[\/muted\]/);
 });
 
-test("tl-capture sends rough todos to the agent without creating tasks", async () => {
+test("tl-capture sends rough todos to the agent without creating tasks", async (t) => {
+	const fixture = await createLedgerFixture([]);
+	t.after(fixture.cleanup);
 	const sentMessages = [];
 	const { commands } = registerExtension({
 		sendUserMessage: (message, options) => sentMessages.push({ message, options }),
@@ -306,6 +308,7 @@ test("tl-capture sends rough todos to the agent without creating tasks", async (
 	});
 	const { ctx, notifications } = makeCommandContext({ editorText: "fix docs\ntriage flaky tests high" });
 
+	ctx.cwd = fixture.cwd;
 	await commands.get("tl-capture").handler("", ctx);
 
 	assert.equal(sentMessages.length, 1);
@@ -549,7 +552,7 @@ test("tl-board remove deletes a cancelled task through the SDK as the human acto
 	const removal = (await ledger.history("task-remove")).find((event) => event.event === "removed");
 	assert.equal(removal?.actor, "human");
 	assert.match(removal?.value ?? "", /created by mistake/);
-	assert.deepEqual(notifications.filter(({ level }) => level !== "warning").map(({ message }) => message), ["Removed task-remove.", "No task ledger tasks found."]);
+	assert.deepEqual(notifications.filter(({ level }) => level !== "warning").map(({ message }) => message), ["Removed task-remove."]);
 });
 
 test("tl-board remove falls back to the default reason when the entered reason is blank", async (t) => {

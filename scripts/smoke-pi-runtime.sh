@@ -21,8 +21,8 @@ export default async function () {
     exec: () => { throw new Error("the extension must not run processes"); },
   };
   extension(fake);
-  const ui = { notify() {}, confirm: async () => true, setStatus() {}, setWidget() {}, theme: { fg: (_c: string, t: string) => t } };
-  await commands.get("tl-init").handler("", { cwd: "$work/project", hasUI: true, ui });
+  const ui = { custom() {}, notify() {}, confirm: async () => true, setStatus() {}, setWidget() {}, theme: { fg: (_c: string, t: string) => t } };
+  await commands.get("tl-board").handler("", { mode: "tui", cwd: "$work/project", hasUI: true, ui });
   const ctx = { cwd: "$work/project", sessionManager: { getSessionId: () => "runtime" } };
   const call = (name: string, params: object) => tools.get(name).execute("probe", params, undefined, undefined, ctx);
   const created = await call("tl_create", { tasks: [{ title: "Runtime probe" }] });
