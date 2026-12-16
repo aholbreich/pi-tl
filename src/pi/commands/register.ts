@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { boardCommand } from "./board.js";
 import { captureCommand } from "./capture.js";
+import { newTaskCommand } from "./new-task.js";
 import { triageCommand } from "./triage.js";
 import type { CommandDeps, CommandLedger, SlashCommand } from "./types.js";
 
@@ -8,6 +9,7 @@ const COMMANDS: readonly SlashCommand[] = [
 	captureCommand,
 	triageCommand,
 	boardCommand,
+	newTaskCommand,
 ];
 
 /**

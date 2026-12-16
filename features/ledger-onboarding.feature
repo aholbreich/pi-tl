@@ -19,6 +19,18 @@ Feature: Ledger onboarding
     Then the board selects the new task "Fix login"
     And no model is called
 
+  Scenario: The developer creates a task with Alt+N without opening the board
+    Given a repository with an empty task ledger
+    When the developer creates "Fix login" with Alt+N
+    Then the ledger contains "Fix login"
+    And no board is opened
+
+  Scenario: Alt+N offers to initialize a missing task ledger first
+    Given a repository without a task ledger
+    When the developer creates "Fix login" with Alt+N and confirms task ledger initialization
+    Then a task ledger exists in the repository
+    And the ledger contains "Fix login"
+
   Scenario: The developer approves only part of a suggested task list
     Given a repository with an empty task ledger
     When the developer requests suggestions for "Fix login and update documentation"

@@ -72,7 +72,7 @@ function makeCommandContext({ hasUI = true, selectChoice, selectChoices, editorT
 test("extension registers current tools, slash commands, and shortcuts", () => {
 	const { tools, commands, handlers, shortcuts } = registerExtension();
 
-	assert.deepEqual([...commands.keys()], ["tl-capture", "tl-triage", "tl-board"]);
+	assert.deepEqual([...commands.keys()], ["tl-capture", "tl-triage", "tl-board", "tl-new"]);
 	assert.ok(!commands.has("tl-ready"));
 	assert.ok(!commands.has("tl-show"));
 	assert.ok(!commands.has("tl-list-all"));
@@ -84,8 +84,9 @@ test("extension registers current tools, slash commands, and shortcuts", () => {
 	assert.deepEqual([...tools.keys()], ["tl_find", "tl_task", "tl_claim", "tl_update", "tl_create", "tl_refine"]);
 	assert.deepEqual([...tools.values()].map((tool) => tool.label), ["tl:find", "tl:task", "tl:claim", "tl:update", "tl:create", "tl:refine"]);
 	assert.ok(!tools.has("tl_bulk_create"));
-	assert.equal(shortcuts.size, 4);
+	assert.equal(shortcuts.size, 5);
 	assert.equal(shortcuts.get("alt+l").description, "Open Task Ledger board");
+	assert.equal(shortcuts.get("alt+n").description, "New Task Ledger task");
 	assert.equal(shortcuts.get("alt+t").description, "Toggle task summary");
 	assert.equal(shortcuts.get("alt+i").description, "Implement top ready Task Ledger task");
 	assert.equal(shortcuts.get("alt+r").description, "Refine top ready Task Ledger task");

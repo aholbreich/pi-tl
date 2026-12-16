@@ -32,13 +32,15 @@ export function captureDriver(f, options = {}) {
 		}
 		reject(new Error(`No closing input for ${screen}`));
 	});
+	async function play(shortcut, steps) {
+		inputs.push(...steps);
+		await f.run(true, undefined, shortcut);
+		if (inputs.length) throw new Error(`Unused input: ${JSON.stringify(inputs)}. ${JSON.stringify(f.notifications)}`);
+	}
 	return {
 		screens, calls,
 		tasks: async () => (await ledger.readInventory(ctx.cwd)).inventory,
-		play: async (...steps) => {
-			inputs.push(...steps);
-			await f.run(true);
-			if (inputs.length) throw new Error(`Unused input: ${JSON.stringify(inputs)}. ${JSON.stringify(f.notifications)}`);
-		},
+		play: (...steps) => play("alt+l", steps),
+		playShortcut: (shortcut, ...steps) => play(shortcut, steps),
 	};
 }

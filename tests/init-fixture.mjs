@@ -59,10 +59,10 @@ export function createInitFixture(options = {}) {
 	return {
 		notifications, confirmations, cwd, root, prompts, boards, editors, messages, commands, shortcuts, ctx, load,
 		start: (reason = "startup") => events.get("session_start")({ reason }, ctx),
-		run: (confirm, key) => {
+		run: (confirm, key, shortcut = "alt+l") => {
 			options.confirm = confirm;
 			options.key = key;
-			return shortcuts.get("alt+l").handler(ctx);
+			return shortcuts.get(shortcut).handler(ctx);
 		},
 		initialized: (dir = cwd) => existsSync(join(dir, ".tl", "config.yaml")),
 		makeParentLedger: () => initLedger(root),

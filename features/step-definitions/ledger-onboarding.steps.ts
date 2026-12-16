@@ -39,6 +39,18 @@ When("the developer creates {string} from the board with n", async function (thi
   await this.driver.play("n", title + "\r");
 });
 
+When("the developer creates {string} with Alt+N", async function (this: InitWorld, title: string) {
+  this.driver = captureDriver(this.initFixture);
+  await this.driver.playShortcut("alt+n", title + "\r");
+  assert.equal(this.initFixture.confirmations.length, 0);
+});
+
+When("the developer creates {string} with Alt+N and confirms task ledger initialization", async function (this: InitWorld, title: string) {
+  this.driver = captureDriver(this.initFixture);
+  await this.driver.playShortcut("alt+n", title + "\r");
+  assert.equal(this.initFixture.confirmations.length, 1);
+});
+
 When("the developer requests suggestions for {string}", function (this: InitWorld, idea: string) {
   this.idea = idea;
   this.driver = captureDriver(this.initFixture, { drafts: [{ title: "Fix login" }, { title: "Update documentation" }] });
@@ -98,6 +110,14 @@ Then("the board selects the new task {string}", async function (this: InitWorld,
 
 Then("no model is called", function (this: InitWorld) {
   assert.equal(this.driver.calls.length, 0);
+});
+
+Then("the ledger contains {string}", async function (this: InitWorld, title: string) {
+  assert.ok((await this.driver.tasks()).some(task => task.title === title));
+});
+
+Then("no board is opened", function (this: InitWorld) {
+  assert.ok(!this.driver.screens.some(screen => screen.includes("Task Ledger Board")));
 });
 
 Then("the ledger does not contain {string}", async function (this: InitWorld, title: string) {

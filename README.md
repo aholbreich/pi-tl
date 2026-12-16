@@ -60,12 +60,13 @@ Alt shortcuts act on the first ready task, the one with the `↳ Alt:` hint unde
 | `Alt+R` | Ask the agent to refine the first ready task |
 | `Alt+T` | Hide or show the summary |
 | `Alt+L` | Open the board |
+| `Alt+N` | Create a new task; offers to create the ledger first if there is none |
 
 If the claim fails, for example because someone else just took the task, nothing is sent to the agent.
 
 ## Create tasks on the board
 
-Press `Alt+L`, then `n`. From task details, `n` starts a follow-up referencing that task (not a blocking dependency).
+Press `Alt+N`, or `Alt+L` then `n` on the board. From task details, `n` starts a follow-up referencing that task (not a blocking dependency).
 
 - **Enter** saves the title directly as `human`. No model is called.
 - **Tab** asks the current Pi model for drafts. Paste several ideas for a batch, or leave the field blank to
@@ -126,6 +127,7 @@ twice. Only you can remove tasks or create a ledger.
 | `/tl-capture [todos]` | Open an editor for rough todos. The agent proposes clean tasks and creates them after you approve |
 | `/tl-triage` | Ask the agent to review the ledger for duplicates, gaps, stale work and missing dependencies. Nothing changes until you approve |
 | `/tl-board` | Open the board, like `Alt+L` |
+| `/tl-new` | Create a new task, like `Alt+N` |
 
 ## Working with the tl CLI and other tools
 

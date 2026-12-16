@@ -11,14 +11,13 @@ import { editTask } from "./task-edit-forms.js";
 import { editTaskMetadata } from "./task-metadata-form.js";
 import { editTaskRaw } from "./task-raw-edit-form.js";
 import type { CommandDeps, SlashCommand } from "./types.js";
+import { BOARD_KEY } from "../shared/keys.js";
 import { notifier, requestWorkflow } from "./workflow.js";
-
-const TL_BOARD_SHORTCUT = "alt+l";
 
 export const boardCommand: SlashCommand = {
 	name: "tl-board",
 	description: "Open a keyboard-navigable task ledger board",
-	shortcut: { key: TL_BOARD_SHORTCUT, description: "Open Task Ledger board" },
+	shortcut: { key: BOARD_KEY, description: "Open Task Ledger board" },
 	handler: (deps, _args, ctx) => openBoardAndHandleSelection(deps, ctx),
 };
 

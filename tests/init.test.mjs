@@ -68,7 +68,7 @@ test("declining any explicit action stops before opening a UI or sending work", 
 	const f = fixture(t, { confirm: false });
 	for (const command of f.commands.values()) await command.handler("", f.ctx);
 	for (const shortcut of f.shortcuts.values()) await shortcut.handler(f.ctx);
-	assert.equal(f.confirmations.length, 7);
+	assert.equal(f.confirmations.length, 9);
 	assert.ok(!f.initialized());
 	assert.deepEqual([...f.boards, ...f.editors, ...f.messages, ...f.notifications], []);
 });
