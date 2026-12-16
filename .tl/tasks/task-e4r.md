@@ -1,11 +1,11 @@
 ---
 id: task-e4r
 title: Board layout presets with a key to switch between them (compact, wide, split)
-status: open
+status: "done"
 priority: high
 type: feature
 created_at: 2026-12-15T22:51:39Z
-updated_at: 2026-12-15T22:51:39Z
+updated_at: 2026-12-16T21:44:06Z
 created_by: pi:01a27bd2-6fbf-711f-9a4c-80857c63e177
 tags:
   - "board"
@@ -44,3 +44,9 @@ Use a few **fixed size presets** instead of fluid responsive sizing: easier to b
 - On a wide terminal the header shows all sections without `…`, and details show more body lines.
 - `w` switches presets without losing the selected task or the open details view.
 - Scenarios in a feature file cover default preset selection, cycling back to Compact and fallback when the terminal is too narrow; `npm run verify` passes.
+
+## Notes
+
+- 2026-12-16T21:40:04Z [pi:01a280a4-3bb3-7523-a8bd-0ddbcec237dc] note: Confirmed Pi retains the overlay options object and reads width and maxHeight each frame. Live getters can resize the centered overlay without reopening it. The full nine-section header exceeds 120 columns, so Wide needs a wrapping header when counts don’t fit.
+- 2026-12-16T21:43:44Z [pi:01a280a4-3bb3-7523-a8bd-0ddbcec237dc] note: Implemented preset cycling, session preference, resize fallback, full section counts, height-aware scrolling, body wrapping and key hints. Added Gherkin scenarios and component tests covering live overlay dimensions, selection, session isolation, fallback recovery and body size. All 64 board component tests pass.
+- 2026-12-16T21:44:06Z [pi:01a280a4-3bb3-7523-a8bd-0ddbcec237dc] note: Final npm run verify passed: 333 unit tests, 99 scenarios (445 steps), static checks and package smoke tests. git diff --check passed. Split uses the Wide view at 160 columns as scoped.
