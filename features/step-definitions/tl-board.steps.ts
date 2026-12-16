@@ -34,7 +34,7 @@ function sectionIcon(section: string): string {
     "Ready": "○",
     "Waiting": "◌",
     "In progress": "◐",
-    "Blocked": "▲",
+    "Blocked": "⊘",
     "Pending human": "?",
     "Stale claims": "◇",
     "Done": "✓",

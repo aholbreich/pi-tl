@@ -21,3 +21,12 @@ for (const [key, sequences] of Object.entries({
 		}
 	});
 }
+
+test("shortcut hints use the Option symbol on macOS and alt: elsewhere", () => {
+	const { altPrefix, keyLetter } = loadTlModule("pi/shared/keys.ts");
+	assert.equal(altPrefix("darwin"), "⌥");
+	assert.equal(altPrefix("linux"), "alt:");
+	assert.equal(altPrefix("win32"), "alt:");
+	assert.equal(keyLetter("alt+l"), "l");
+	assert.equal(keyLetter("alt+n"), "n");
+});

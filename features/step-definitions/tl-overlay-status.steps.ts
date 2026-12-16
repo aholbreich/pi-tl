@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { createDirectoryFixture, createLedgerFixture, makeInvalidLedger, makeUnsupportedLedger } from "../../tests/ledger-fixture.mjs";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { TaskSummaryController } from "../../src/pi/overlay/controller.js";
+import { altPrefix } from "../../src/pi/shared/keys.js";
+
+const NEW_TASK_HINT = `· ${altPrefix()} n new`;
+const LEDGER_AND_NEW_HINTS = `· ${altPrefix()} l ledger · n new`;
 
 const theme = {
 	fg: (_color: string, text: string) => text,
@@ -43,6 +47,19 @@ Given("an empty task ledger exists in the working directory", async function (th
 
 Given("a parent directory task ledger contains one ready task", async function (this: OverlayStatusWorld) {
 	setFixture(this, await createLedgerFixture([{ id: "task-parent", title: "Parent task" }], { child: true }));
+});
+
+Given("a task ledger with a done task, a ready task, a task waiting on it and a cancelled task", async function (this: OverlayStatusWorld) {
+	setFixture(this, await createLedgerFixture([
+		{ id: "task-done", status: "done" },
+		{ id: "task-ready" },
+		{ id: "task-waiting", depends_on: ["task-ready"] },
+		{ id: "task-dropped", status: "cancelled" },
+	]));
+});
+
+Given("a task ledger where every task is done", async function (this: OverlayStatusWorld) {
+	setFixture(this, await createLedgerFixture([{ id: "task-a", status: "done" }, { id: "task-b", status: "done" }]));
 });
 
 Given("an invalid task ledger exists in the working directory", function (this: OverlayStatusWorld) {
@@ -86,8 +103,21 @@ Then("the footer status shows {string}", function (this: OverlayStatusWorld, tex
 	assert.equal(state(this).statuses.at(-1)?.value, text);
 });
 
+Then("the footer status shows {string} followed by the new task hint", function (this: OverlayStatusWorld, text: string) {
+	assert.equal(state(this).statuses.at(-1)?.value, `${text} ${NEW_TASK_HINT}`);
+});
+
+Then("the footer status shows {string} followed by the ledger and new task hints", function (this: OverlayStatusWorld, text: string) {
+	assert.equal(state(this).statuses.at(-1)?.value, `${text} ${LEDGER_AND_NEW_HINTS}`);
+});
+
 Then("the footer status shows one ready task", function (this: OverlayStatusWorld) {
-	assert.equal(state(this).statuses.at(-1)?.value, "tl: ○1");
+	assert.match(state(this).statuses.at(-1)?.value ?? "", /^tasks: 1 ready\b/);
+});
+
+Then("the footer status ends with the ledger and new task hints", function (this: OverlayStatusWorld) {
+	const status = state(this).statuses.at(-1)?.value ?? "";
+	assert.ok(status.endsWith(` ${LEDGER_AND_NEW_HINTS}`), status);
 });
 
 Then("the task summary is hidden", function (this: OverlayStatusWorld) {

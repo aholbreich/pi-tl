@@ -33,7 +33,7 @@ let opened = false;
 ui.custom = async () => { opened = true; };
 await board.handler('', { cwd: process.cwd(), mode: 'tui', hasUI: true, ui });
 assert.deepEqual(notices.at(-1), [`Initialized task ledger in ${process.cwd()}.`, 'info']);
-assert.equal(statuses.get('pi-tl'), 'tl: 0r', 'Expected the task summary to read the new ledger without tl');
+assert.equal(statuses.get('pi-tl'), 'tasks: none · alt: l ledger · n new', 'Expected the task summary to read the new ledger without tl');
 assert.ok(opened, 'Expected the empty board to open immediately after setup');
 console.log('Packed extension initialized a ledger and read it with /tl-board');
 

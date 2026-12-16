@@ -39,7 +39,7 @@ const STATUS_STYLES: Record<string, StatusStyle> = {
 	open: { icon: "○", color: "accent", bg: "selectedBg" },
 	in_progress: { icon: "◐", color: "success", bg: "toolSuccessBg" },
 	pending_human: { icon: "?", color: "warning", bg: "toolPendingBg" },
-	blocked: { icon: "▲", color: "error", bg: "toolErrorBg" },
+	blocked: { icon: "⊘", color: "error", bg: "toolErrorBg" },
 	done: { icon: "✓", color: "dim" },
 	cancelled: { icon: "✗", color: "dim" },
 };

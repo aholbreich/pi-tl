@@ -1,6 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { SectionLabel } from "../../domain/sections.js";
 import type { TaskSummary } from "../../domain/task.js";
+import { altPrefix, BOARD_KEY, keyLetter, NEW_TASK_KEY } from "../shared/keys.js";
 import { truncateText } from "../shared/text.js";
 import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
 
@@ -14,8 +15,20 @@ export type OverlaySnapshot = {
 	readonly blocked: readonly TaskSummary[];
 	readonly pendingHuman: readonly TaskSummary[];
 	readonly stale: readonly TaskSummary[];
+	/** Whole-ledger counts for the footer; the widget shows only the sections above. */
+	readonly progress?: LedgerProgress;
 	readonly error?: string;
 };
+
+export type LedgerProgress = {
+	/** Open tasks whose prerequisites are not finished. */
+	readonly waiting: number;
+	readonly done: number;
+	/** Every task except cancelled ones. */
+	readonly total: number;
+};
+
+const STATUS_LABEL = "tasks:";
 
 type OverlaySection = {
 	label: SectionLabel;
@@ -33,17 +46,41 @@ type OverlayLayout = {
 
 /** Format the footer status for the current overlay snapshot. */
 export function overlayStatus(snapshot: OverlaySnapshot, theme: Theme): string {
-	const label = "tl";
-	if (!hasVisibleContent(snapshot)) return theme.fg("dim", `${label}: 0r`);
-	if (snapshot.error) return theme.fg("error", `${label}: !`);
+	if (snapshot.error) return theme.fg("error", `${STATUS_LABEL} !`);
+	const { waiting, done, total } = snapshot.progress ?? { waiting: 0, done: 0, total: unfinishedCount(snapshot) };
+	const hints = keyHints(theme, BOARD_HINTS);
+	if (total === 0) return [theme.fg("dim", `${STATUS_LABEL} none`), hints].join(" ");
+	const progress = `${done}/${total} done`;
+	if (done === total) return [theme.fg("success", STATUS_LABEL), theme.fg("success", `✓ ${progress}`), hints].join(" ");
 
-	const parts: string[] = [];
-	appendStatusCount(parts, theme, "Ready", snapshot.ready.length);
+	const ready = snapshot.ready.length;
+	const parts = [theme.fg("success", STATUS_LABEL), theme.fg(ready > 0 ? "accent" : "dim", `${ready} ready`)];
 	appendStatusCount(parts, theme, "In progress", snapshot.inProgress.length);
+	appendStatusCount(parts, theme, "Waiting", waiting);
 	appendStatusCount(parts, theme, "Blocked", snapshot.blocked.length);
 	appendStatusCount(parts, theme, "Pending human", snapshot.pendingHuman.length);
 	appendStatusCount(parts, theme, "Stale claims", snapshot.stale.length);
-	return [theme.fg("success", `${label}:`), ...parts].join(" ");
+	if (snapshot.progress) parts.push(theme.fg("dim", `· ${progress}`));
+	return [...parts, hints].join(" ");
+}
+
+/** Footer status when no ledger exists yet: point to creating the first task. */
+export function missingLedgerStatus(theme: Theme): string {
+	return [theme.fg("dim", `${STATUS_LABEL} no ledger`), keyHints(theme, [NEW_TASK_HINT])].join(" ");
+}
+
+function unfinishedCount(snapshot: OverlaySnapshot): number {
+	return snapshot.ready.length + snapshot.inProgress.length + snapshot.blocked.length + snapshot.pendingHuman.length + snapshot.stale.length;
+}
+
+type KeyHint = { key: string; label: string };
+const NEW_TASK_HINT: KeyHint = { key: NEW_TASK_KEY, label: "new" };
+const BOARD_HINTS: readonly KeyHint[] = [{ key: BOARD_KEY, label: "ledger" }, NEW_TASK_HINT];
+
+/** `· alt: l ledger · n new`, with key letters brighter than their labels. */
+function keyHints(theme: Theme, hints: readonly KeyHint[]): string {
+	const items = hints.map(({ key, label }) => [theme.fg("text", keyLetter(key)), theme.fg("dim", label)].join(" "));
+	return [theme.fg("dim", "· " + altPrefix()), items.join(theme.fg("dim", " · "))].join(" ");
 }
 
 /** Render the passive overlay as an array of styled lines. */

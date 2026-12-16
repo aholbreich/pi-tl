@@ -9,7 +9,7 @@ const SECTION_STYLES = {
 	"In progress": { icon: "◐", color: "success" },
 	Ready: { icon: "○", color: "accent" },
 	Waiting: { icon: "◌", color: "warning" },
-	Blocked: { icon: "▲", color: "error" },
+	Blocked: { icon: "⊘", color: "error" },
 	"Pending human": { icon: "?", color: "warning" },
 	"Stale claims": { icon: "◇", color: "warning" },
 	Other: { icon: "·", color: "muted" },

@@ -51,7 +51,13 @@ You need Pi with a configured model and Node.js 22.19 or newer, 24 or 26. Upgrad
 
 ![The task summary above the Pi editor: one active, one blocked, one pending and four ready tasks, with the Alt shortcuts under the next ready task](docs/images/tl-summary.png)
 
-The summary lists active, blocked, pending and ready tasks. The footer shows the counts, here `tl: ○4 ◐1 ▲1 ?1`. The
+The summary lists active, blocked, pending and ready tasks. The footer leads with what you can start, then
+what is moving or stuck, then overall progress and the keys to open the ledger or create a task:
+`tasks: 4 ready ◐1 ◌2 ⊘1 ?1 · 12/20 done · alt: l ledger · n new`. `◐` active, `◌` waiting on prerequisites, `⊘` blocked,
+`?` waiting for your answer, `◇` expired claim; cancelled tasks do not count. A finished ledger shows
+`tasks: ✓ 20/20 done`; without a ledger it shows `tasks: no ledger · alt: n new`. On
+macOS the hint reads `⌥ l ledger · n new`; your terminal must send Option as Alt (Esc+ in iTerm2, "Use Option as Meta
+key" in Terminal.app). The
 Alt shortcuts act on the first ready task, the one with the `↳ Alt:` hint under it.
 
 | Key | Action |

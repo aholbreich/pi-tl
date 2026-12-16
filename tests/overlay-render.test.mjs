@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { loadTlModule } from "./helpers.mjs";
 
 function loadOverlay() { return loadTlModule("pi/overlay/view.ts"); }
+const ALT = loadTlModule("pi/shared/keys.ts").altPrefix();
 
 const theme = {
 	fg: (_c, t) => t,
@@ -37,15 +38,29 @@ test("formats status counts in shortcut-first order", () => {
 	}, markedTheme);
 	assert.equal(
 		status,
-		"<success>tl:</success> <accent>○1</accent> <success>◐1</success> <error>▲1</error> <warning>?1</warning> <warning>◇1</warning>",
+		`<success>tasks:</success> <accent>1 ready</accent> <success>◐1</success> <error>⊘1</error> <warning>?1</warning> <warning>◇1</warning> <dim>· ${ALT}</dim> <text>l</text> <dim>ledger</dim><dim> · </dim><text>n</text> <dim>new</dim>`,
 	);
+});
+
+test("status line leads with ready work, then waiting and progress", () => {
+	const { overlayStatus } = loadOverlay();
+	const progress = { waiting: 3, done: 12, total: 20 };
+	assert.equal(
+		overlayStatus({ ...EMPTY, ready: [task("r1", "A"), task("r2", "B")], blocked: [task("b1", "C")], progress }, theme),
+		`tasks: 2 ready ◌3 ⊘1 · 12/20 done · ${ALT} l ledger · n new`,
+	);
+	assert.equal(
+		overlayStatus({ ...EMPTY, progress: { waiting: 0, done: 20, total: 20 } }, theme),
+		`tasks: ✓ 20/20 done · ${ALT} l ledger · n new`,
+	);
+	assert.equal(overlayStatus({ ...EMPTY, progress: { waiting: 0, done: 0, total: 0 } }, theme), `tasks: none · ${ALT} l ledger · n new`);
 });
 
 test("formats empty and error statuses", () => {
 	const { overlayStatus } = loadOverlay();
 	const markedTheme = { ...theme, fg: (color, text) => `<${color}>${text}</${color}>` };
-	assert.equal(overlayStatus(EMPTY, markedTheme), "<dim>tl: 0r</dim>");
-	assert.equal(overlayStatus({ ...EMPTY, error: "broken" }, markedTheme), "<error>tl: !</error>");
+	assert.equal(overlayStatus(EMPTY, markedTheme), `<dim>tasks: none</dim> <dim>· ${ALT}</dim> <text>l</text> <dim>ledger</dim><dim> · </dim><text>n</text> <dim>new</dim>`);
+	assert.equal(overlayStatus({ ...EMPTY, error: "broken" }, markedTheme), "<error>tasks: !</error>");
 });
 
 // ---------------------------------------------------------------------------

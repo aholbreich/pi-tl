@@ -40,7 +40,7 @@ Given("the task summary shows the ready task {string}", async function (this: Li
 			setWidget: (_key: string, value: unknown) => { widget.current = value as WidgetFactory | undefined; },
 		} as unknown as ExtensionUIContext,
 	} as Parameters<TaskSummaryController["refresh"]>[0]);
-	assert.equal(statuses.at(-1), "tl: ○1");
+	assert.match(statuses.at(-1) ?? "", /^tasks: 1 ready · /);
 	assert.ok(summaryLine(this.live, id), `expected ${id} in the summary`);
 	assert.ok(!summaryLine(this.live, id)?.includes("◐"), `expected ${id} to be ready, not active`);
 });
@@ -63,7 +63,7 @@ Then("the task summary automatically shows {string} as active", async function (
 	const deadline = Date.now() + 5_000;
 	while (!summaryLine(this.live, id)?.includes("◐") && Date.now() < deadline) await delay(25);
 	assert.ok(summaryLine(this.live, id)?.includes("◐"), `expected ${id} in the active section: ${summaryLine(this.live, id)}`);
-	assert.equal(this.live.statuses.at(-1), "tl: ◐1");
+	assert.match(this.live.statuses.at(-1) ?? "", /^tasks: 0 ready ◐1 · /);
 });
 
 Then("the task summary stays hidden", async function (this: LiveWorld) {

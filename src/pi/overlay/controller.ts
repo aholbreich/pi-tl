@@ -1,8 +1,8 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import { openReadyTasks } from "../../domain/task.js";
+import { openReadyTasks, type Task } from "../../domain/task.js";
 import { isMissingLedger, ledgerErrorMessage } from "../../application/ledger-errors.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
-import { hasVisibleContent, overlayStatus, renderOverlayLines, type OverlaySnapshot } from "./view.js";
+import { hasVisibleContent, missingLedgerStatus, overlayStatus, renderOverlayLines, type LedgerProgress, type OverlaySnapshot } from "./view.js";
 
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
 
@@ -15,6 +15,16 @@ const EMPTY_SNAPSHOT: OverlaySnapshot = {
 	pendingHuman: [],
 	stale: [],
 };
+
+function ledgerProgress(inventory: readonly Task[], ready: readonly Task[]): LedgerProgress {
+	const readyIds = new Set(ready.map(task => task.id));
+	const counted = inventory.filter(task => task.status !== "cancelled");
+	return {
+		waiting: counted.filter(task => task.status === "open" && !readyIds.has(task.id)).length,
+		done: counted.filter(task => task.status === "done").length,
+		total: counted.length,
+	};
+}
 
 /** Persistent summary of the on-disk ledger, independent of CLI availability. */
 export class TaskSummaryController {
@@ -69,7 +79,7 @@ export class TaskSummaryController {
 		if (serial !== this.refreshSerial) return;
 		if (!next) {
 			this.snapshot = EMPTY_SNAPSHOT;
-			this.uiCtx?.setStatus("pi-tl", this.uiCtx.theme.fg("dim", "tl: no ledger"));
+			if (this.uiCtx) this.uiCtx.setStatus("pi-tl", missingLedgerStatus(this.uiCtx.theme));
 			this.hide();
 			return;
 		}
@@ -146,6 +156,7 @@ export class TaskSummaryController {
 				// Expired claims remain Active here, not targets for Ready shortcuts.
 				ready: openReadyTasks(inventory, ready),
 				stale: [],
+				progress: ledgerProgress(inventory, ready),
 			};
 		} catch (error) {
 			if (isMissingLedger(error)) return undefined;

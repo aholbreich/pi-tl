@@ -5,6 +5,7 @@ import { loadTlModule } from "./helpers.mjs";
 import { loadJiti } from "./helpers.mjs";
 import { join } from "node:path";
 import { createDirectoryFixture, createLedgerFixture, makeUnsupportedLedger } from "./ledger-fixture.mjs";
+const ALT = loadTlModule("pi/shared/keys.ts").altPrefix();
 
 function loadExtension() {
 	const { createJiti } = loadJiti();
@@ -230,14 +231,14 @@ test("Alt+i reports a claim rejected by another actor, sends no agent request an
 	ctx.ui.setStatus = (key, value) => statuses.push({ key, value });
 
 	await handlers.find((handler) => handler.event === "session_start").handler({}, ctx);
-	assert.equal(statuses.at(-1).value, "tl: ○1");
+	assert.equal(statuses.at(-1).value, `tasks: 1 ready · 0/1 done · ${ALT} l ledger · n new`);
 	await (await openLedger(fixture.cwd)).claim("task-top", { actor: "pi:another-session" });
 	await shortcuts.get("alt+i").handler(ctx);
 
 	assert.equal(sentMessages.length, 0);
 	assert.equal(notifications.at(-1).level, "error");
 	assert.match(notifications.at(-1).message, /^Cannot claim task-top: it is actively claimed by another actor \(by pi:another-session until \S+\)\. Nothing changed\.$/);
-	assert.equal(statuses.at(-1).value, "tl: ◐1");
+	assert.equal(statuses.at(-1).value, `tasks: 0 ready ◐1 · 0/1 done · ${ALT} l ledger · n new`);
 	assert.equal((await (await openLedger(fixture.cwd)).readTask("task-top")).claim.actor, "pi:another-session");
 });
 
@@ -265,7 +266,7 @@ test("session start renders a live task ledger overlay when a ledger exists", as
 
 	await handlers.find((h) => h.event === "session_start").handler({}, ctx);
 
-	assert.deepEqual(statuses.at(-1), { key: "pi-tl", value: "tl: ○1 ◐1" });
+	assert.deepEqual(statuses.at(-1), { key: "pi-tl", value: `tasks: 1 ready ◐1 · 0/2 done · ${ALT} l ledger · n new` });
 	const widget = widgets.get("pi-tl-overlay");
 	assert.equal(widget.options.placement, "aboveEditor");
 	const component = widget.value({ requestRender: () => {} }, testTheme);

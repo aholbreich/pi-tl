@@ -5,6 +5,7 @@ import { loadTlModule } from "./helpers.mjs";
 
 const { TaskSummaryController } = loadTlModule("pi/overlay/controller.ts");
 const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
+const ALT = loadTlModule("pi/shared/keys.ts").altPrefix();
 
 const theme = {
 	fg: (color, text) => `[${color}]${text}[/${color}]`,
@@ -35,7 +36,7 @@ test("overlay reports no ledger", async (t) => {
 	t.after(fixture.cleanup);
 	const result = await refreshOverlay(t, fixture);
 
-	assert.deepEqual(result.statuses.at(-1), { key: "pi-tl", value: "[dim]tl: no ledger[/dim]" });
+	assert.deepEqual(result.statuses.at(-1), { key: "pi-tl", value: `[dim]tasks: no ledger[/dim] [dim]· ${ALT}[/dim] [text]n[/text] [dim]new[/dim]` });
 	assert.equal(result.widgets.at(-1).value, undefined);
 });
 
@@ -50,7 +51,7 @@ test("overlay discovers a parent SDK ledger and reports section counts", async (
 	const result = await refreshOverlay(t, fixture);
 
 	assert.equal(result.statuses.at(-1).value,
-		"[success]tl:[/success] [accent]○1[/accent] [success]◐1[/success] [error]▲1[/error]");
+		`[success]tasks:[/success] [accent]1 ready[/accent] [success]◐1[/success] [error]⊘1[/error] [dim]· 0/3 done[/dim] [dim]· ${ALT}[/dim] [text]l[/text] [dim]ledger[/dim][dim] · [/dim][text]n[/text] [dim]new[/dim]`);
 	assert.equal(typeof result.widgets.find(({ value }) => typeof value === "function")?.value, "function");
 	assert.equal(result.overlay.firstReadyTaskId(), "task-ready");
 });
@@ -61,7 +62,7 @@ test("expired claims remain active and are not exposed as ready shortcuts", asyn
 
 	const result = await refreshOverlay(t, fixture);
 
-	assert.equal(result.statuses.at(-1).value, "[success]tl:[/success] [success]◐1[/success]");
+	assert.equal(result.statuses.at(-1).value, `[success]tasks:[/success] [dim]0 ready[/dim] [success]◐1[/success] [dim]· 0/1 done[/dim] [dim]· ${ALT}[/dim] [text]l[/text] [dim]ledger[/dim][dim] · [/dim][text]n[/text] [dim]new[/dim]`);
 	assert.equal(result.overlay.firstReadyTaskId(), undefined);
 });
 
@@ -71,7 +72,7 @@ test("empty SDK ledger reports zero ready tasks and hides the widget", async (t)
 
 	const result = await refreshOverlay(t, fixture);
 
-	assert.deepEqual(result.statuses.at(-1), { key: "pi-tl", value: "[dim]tl: 0r[/dim]" });
+	assert.deepEqual(result.statuses.at(-1), { key: "pi-tl", value: `[dim]tasks: none[/dim] [dim]· ${ALT}[/dim] [text]l[/text] [dim]ledger[/dim][dim] · [/dim][text]n[/text] [dim]new[/dim]` });
 	assert.equal(result.widgets.at(-1).value, undefined);
 });
 
@@ -85,7 +86,7 @@ for (const [label, arrange, pattern] of [
 		arrange(fixture.cwd);
 
 		const result = await refreshOverlay(t, fixture);
-		assert.deepEqual(result.statuses.at(-1), { key: "pi-tl", value: "[error]tl: ![/error]" });
+		assert.deepEqual(result.statuses.at(-1), { key: "pi-tl", value: "[error]tasks: ![/error]" });
 		const factory = result.widgets.find(({ value }) => typeof value === "function")?.value;
 		assert.ok(factory);
 		const component = factory({ requestRender() {} }, theme);
@@ -175,7 +176,7 @@ test("an older refresh that finishes last does not overwrite the newer snapshot"
 	releaseFirstWatch();
 	await older;
 
-	assert.match(newer, /○1.*◐1/);
+	assert.match(newer, /1 ready.*◐1/);
 	assert.equal(statuses.at(-1), newer);
 	assert.equal(statuses.length, 1);
 });
