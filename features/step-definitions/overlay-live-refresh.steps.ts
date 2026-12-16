@@ -9,6 +9,7 @@ import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
 /** Longer than the watcher's debounce, so a missing refresh is not just a late one. */
 const SETTLE_MS = 600;
+const SESSION_ID = "session-live";
 
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
 
@@ -34,6 +35,7 @@ Given("the task summary shows the ready task {string}", async function (this: Li
 		cwd: fixture.cwd,
 		signal: undefined,
 		hasUI: true,
+		sessionManager: { getSessionId: () => SESSION_ID },
 		ui: {
 			theme,
 			setStatus: (_key: string, value: string) => statuses.push(value),
@@ -49,21 +51,45 @@ Given("the session has ended", function (this: LiveWorld) {
 	this.live.overlay.dispose();
 });
 
-When("another program claims {string}", async function (this: LiveWorld, id: string) {
-	const result = await (await openLedger(this.live.cwd)).claim(id, { actor: "terminal:alice" });
+async function claimAs(live: Live, id: string, actor: string): Promise<void> {
+	const result = await (await openLedger(live.cwd)).claim(id, { actor });
 	assert.notEqual(result.kind, "rejected");
+}
+
+When("another program claims {string}", async function (this: LiveWorld, id: string) {
+	await claimAs(this.live, id, "terminal:alice");
 });
+
+When("this session's agent claims {string}", async function (this: LiveWorld, id: string) {
+	await claimAs(this.live, id, `pi:${SESSION_ID}`);
+});
+
+/** Wait for the watcher to pick up the change. */
+async function eventually(check: () => boolean): Promise<void> {
+	const deadline = Date.now() + 5_000;
+	while (!check() && Date.now() < deadline) await delay(25);
+}
 
 /** The rendered summary line that mentions the task, or undefined when the task is not shown. */
 function summaryLine(live: Live, id: string): string | undefined {
 	return live.widget.current?.({ requestRender() {} }, theme).render(100).find((line) => line.includes(id));
 }
 
-Then("the task summary automatically shows {string} as active", async function (this: LiveWorld, id: string) {
-	const deadline = Date.now() + 5_000;
-	while (!summaryLine(this.live, id)?.includes("◐") && Date.now() < deadline) await delay(25);
-	assert.ok(summaryLine(this.live, id)?.includes("◐"), `expected ${id} in the active section: ${summaryLine(this.live, id)}`);
+Then("the task summary automatically stops offering {string}", async function (this: LiveWorld, id: string) {
+	await eventually(() => summaryLine(this.live, id) === undefined);
+	assert.equal(summaryLine(this.live, id), undefined);
+});
+
+Then("the footer status counts one active task", function (this: LiveWorld) {
 	assert.match(this.live.statuses.at(-1) ?? "", /^tasks: 0 ready ◐1 · /);
+});
+
+Then("the task summary automatically shows only {string} as this session's work", async function (this: LiveWorld, id: string) {
+	const working = new RegExp(`^now: +${id} .* working <1m$`);
+	await eventually(() => working.test(summaryLine(this.live, id) ?? ""));
+	const lines = this.live.widget.current?.({ requestRender() {} }, theme).render(100) ?? [];
+	assert.equal(lines.length, 1, lines.join("\n"));
+	assert.match(lines[0] ?? "", working);
 });
 
 Then("the task summary stays hidden", async function (this: LiveWorld) {

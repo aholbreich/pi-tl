@@ -6,7 +6,7 @@ export function captureDriver(f, options = {}) {
 	const screens = [], calls = [], inputs = [];
 	let cancelRequest;
 	const ledger = loadTlModule("infrastructure/create-ledger-port.ts").createLedgerPort();
-	ctx.sessionManager = { getBranch: () => options.branch ?? [] };
+	ctx.sessionManager = { getBranch: () => options.branch ?? [], getSessionId: () => "session-capture" };
 	ctx.model = { id: "fixture" };
 	ctx.modelRegistry = { complete: async (_, context, config) => {
 		calls.push(context);

@@ -271,9 +271,9 @@ test("session start renders a live task ledger overlay when a ledger exists", as
 	assert.equal(widget.options.placement, "aboveEditor");
 	const component = widget.value({ requestRender: () => {} }, testTheme);
 	const lines = component.render(100);
-	assert.match(lines.join("\n"), /Task Ledger/);
-	assert.match(lines.join("\n"), /task-active/);
-	assert.match(lines.join("\n"), /task-ready/);
+	assert.equal(lines.length, 1);
+	assert.match(lines[0], /^next: task-ready /);
+	assert.doesNotMatch(lines[0], /task-active/, "another session's work stays in the footer count");
 	assert.doesNotMatch(lines.join("\n"), /\/open/);
 });
 

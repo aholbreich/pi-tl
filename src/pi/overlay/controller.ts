@@ -1,5 +1,6 @@
 import type { ExtensionContext, ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import { openReadyTasks, type Task } from "../../domain/task.js";
+import { activeClaimHolder, agentActor } from "../../domain/claims.js";
 import { isMissingLedger, ledgerErrorMessage } from "../../application/ledger-errors.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
 import { hasVisibleContent, missingLedgerStatus, overlayStatus, renderOverlayLines, type LedgerProgress, type OverlaySnapshot } from "./view.js";
@@ -7,6 +8,15 @@ import { hasVisibleContent, missingLedgerStatus, overlayStatus, renderOverlayLin
 const TL_OVERLAY_WIDGET_KEY = "pi-tl-overlay";
 
 type TuiHandle = { requestRender(): void };
+
+/** Context the summary refreshes from; the session identifies this session's own claims. */
+type RefreshContext = Pick<ExtensionContext, "cwd" | "signal" | "hasUI"> & {
+	ui: ExtensionUIContext;
+	sessionManager?: { getSessionId(): string };
+};
+
+/** How often the `working 4m` time is redrawn. */
+const WORKING_TICK_MS = 60_000;
 
 const EMPTY_SNAPSHOT: OverlaySnapshot = {
 	ready: [],
@@ -39,7 +49,9 @@ export class TaskSummaryController {
 	private hidden = false;
 	/** Refreshes on ledger changes made outside Pi; replaced when the ledger directory changes. */
 	private watcher: { dir: string; stop: () => void } | undefined;
-	private lastCtx: Parameters<TaskSummaryController["refresh"]>[0] | undefined;
+	private lastCtx: RefreshContext | undefined;
+	/** Redraws the elapsed working time while this session works on a task. */
+	private tick: ReturnType<typeof setInterval> | undefined;
 	/** Pi creates a new extension instance per session, so a disposed overlay stays disposed. */
 	private disposed = false;
 
@@ -63,13 +75,13 @@ export class TaskSummaryController {
 	 * tl tool executions. Loads fresh snapshot data, updates the footer
 	 * status line, and re-renders the widget unless hidden.
 	 */
-	async refresh(ctx: Pick<ExtensionContext, "cwd" | "signal" | "hasUI"> & { ui: ExtensionUIContext }): Promise<void> {
+	async refresh(ctx: RefreshContext): Promise<void> {
 		if (!ctx.hasUI || this.disposed) return;
 		this.setContext(ctx);
 
 		this.lastCtx = ctx;
 		const serial = ++this.refreshSerial;
-		const next = await this.loadSnapshot(ctx.cwd);
+		const next = await this.loadSnapshot(ctx.cwd, ctx.sessionManager?.getSessionId());
 		if (serial !== this.refreshSerial) return;
 		try {
 			await this.watchLedger(ctx.cwd, serial);
@@ -97,7 +109,7 @@ export class TaskSummaryController {
 	 * Toggle the overlay visibility. Hidden state survives refreshes within
 	 * a session. When shown, performs a full refresh to pick up current data.
 	 */
-	async toggle(ctx: Pick<ExtensionContext, "cwd" | "signal" | "hasUI"> & { ui: ExtensionUIContext }): Promise<void> {
+	async toggle(ctx: RefreshContext): Promise<void> {
 		this.setContext(ctx);
 		this.hidden = !this.hidden;
 		if (this.hidden) {
@@ -146,16 +158,24 @@ export class TaskSummaryController {
 		return typeof task?.id === "string" ? task.id : undefined;
 	}
 
-	private async loadSnapshot(cwd: string): Promise<OverlaySnapshot | undefined> {
+	private async loadSnapshot(cwd: string, sessionId: string | undefined): Promise<OverlaySnapshot | undefined> {
 		try {
 			const { inventory, ready } = await this.ledger.readSummary(cwd);
+			const now = Date.now();
+			const claimed = inventory.filter(task => task.status === "in_progress");
+			// A claimed task without a live holder has an expired claim: it needs the developer, and is no Ready shortcut target.
+			const stale = claimed.filter(task => task.claim?.actor && !activeClaimHolder(task, now));
+			const active = claimed.filter(task => !stale.includes(task));
+			const actor = sessionId === undefined ? undefined : agentActor(sessionId);
 			return {
-				inProgress: inventory.filter(task => task.status === "in_progress"),
+				inProgress: active,
 				blocked: inventory.filter(task => task.status === "blocked"),
 				pendingHuman: inventory.filter(task => task.status === "pending_human"),
-				// Expired claims remain Active here, not targets for Ready shortcuts.
 				ready: openReadyTasks(inventory, ready),
-				stale: [],
+				stale,
+				working: active
+					.filter(task => actor !== undefined && task.claim?.actor === actor)
+					.map(task => ({ task, ...(task.claim?.claimed_at ? { since: task.claim.claimed_at } : {}) })),
 				progress: ledgerProgress(inventory, ready),
 			};
 		} catch (error) {
@@ -189,16 +209,29 @@ export class TaskSummaryController {
 				{ placement: "aboveEditor" },
 			);
 			this.widgetRegistered = true;
-			return;
+		} else {
+			this.tui?.requestRender();
 		}
+		this.updateTick();
+	}
 
-		this.tui?.requestRender();
+	/** Tick only while a `working` row is on screen. */
+	private updateTick(): void {
+		const needed = this.widgetRegistered && (this.snapshot.working?.length ?? 0) > 0;
+		if (needed && !this.tick) {
+			this.tick = setInterval(() => this.tui?.requestRender(), WORKING_TICK_MS);
+			this.tick.unref?.();
+		} else if (!needed && this.tick) {
+			clearInterval(this.tick);
+			this.tick = undefined;
+		}
 	}
 
 	private hide(): void {
 		if (this.uiCtx) this.uiCtx.setWidget(TL_OVERLAY_WIDGET_KEY, undefined);
 		this.widgetRegistered = false;
 		this.tui = undefined;
+		this.updateTick();
 	}
 
 	private render(theme: Theme, width: number): string[] {

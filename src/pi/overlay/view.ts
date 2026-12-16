@@ -3,11 +3,13 @@ import type { SectionLabel } from "../../domain/sections.js";
 import type { TaskSummary } from "../../domain/task.js";
 import { altPrefix, BOARD_KEY, keyLetter, NEW_TASK_KEY } from "../shared/keys.js";
 import { truncateText } from "../shared/text.js";
-import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
+import { priorityIcon, sectionStyle, type TaskVisualColor } from "../shared/task-row.js";
 
-const MAX_OVERLAY_LINES = 12;
-const MAX_TASKS_PER_SECTION = 3;
-const READY_ACTION_LEGEND = "Alt: i implement · r refine";
+/** The focus row plus one row for what needs the developer or what comes next. */
+const MAX_OVERLAY_LINES = 2;
+const MIN_TITLE_WIDTH = 12;
+const TRAILING_GAP = 3;
+const ACTION_HINTS = [{ key: "i", label: "implement" }, { key: "r", label: "refine" }] as const;
 
 export type OverlaySnapshot = {
 	readonly ready: readonly TaskSummary[];
@@ -15,6 +17,8 @@ export type OverlaySnapshot = {
 	readonly blocked: readonly TaskSummary[];
 	readonly pendingHuman: readonly TaskSummary[];
 	readonly stale: readonly TaskSummary[];
+	/** Tasks this session holds an active claim on; `since` is the claim time. */
+	readonly working?: readonly { readonly task: TaskSummary; readonly since?: string }[];
 	/** Whole-ledger counts for the footer; the widget shows only the sections above. */
 	readonly progress?: LedgerProgress;
 	readonly error?: string;
@@ -29,20 +33,6 @@ export type LedgerProgress = {
 };
 
 const STATUS_LABEL = "tasks:";
-
-type OverlaySection = {
-	label: SectionLabel;
-	summaryLabel: string;
-	tasks: readonly TaskSummary[];
-};
-
-type OverlayLayout = {
-	lines: string[];
-	/** Line reserved for the Ready action legend. */
-	legendIndex: number | undefined;
-	/** Most recent line that starts a branch; it becomes the closing connector. */
-	lastBranchIndex: number | undefined;
-};
 
 /** Format the footer status for the current overlay snapshot. */
 export function overlayStatus(snapshot: OverlaySnapshot, theme: Theme): string {
@@ -83,22 +73,40 @@ function keyHints(theme: Theme, hints: readonly KeyHint[]): string {
 	return [theme.fg("dim", "· " + altPrefix()), items.join(theme.fg("dim", " · "))].join(" ");
 }
 
-/** Render the passive overlay as an array of styled lines. */
-export function renderOverlayLines(snapshot: OverlaySnapshot, theme: Theme, width: number): string[] {
+/** Render the focus line: the next ready task or this session's work, plus what needs the developer. At most two rows. */
+export function renderOverlayLines(snapshot: OverlaySnapshot, theme: Theme, width: number, now: number = Date.now()): string[] {
 	if (snapshot.error) {
 		return [fitStyled(theme, width, "error", "▲", `Task Ledger: ${snapshot.error}`)];
 	}
 
-	const sections = overlaySections(snapshot).filter((section) => section.tasks.length > 0);
-	const total = sections.reduce((sum, section) => sum + section.tasks.length, 0);
-	if (total === 0) return [];
+	const attention = attentionItems(snapshot);
+	const working = snapshot.working ?? [];
+	const rows: Row[] = [];
+	if (working[0]) {
+		const more = working.length > 1 ? ` · +${working.length - 1}` : "";
+		rows.push(taskRow({ label: "now:", color: "success", task: working[0].task }, [[`${workingLabel(working[0].since, now)}${more}`, "dim"]]));
+	} else if (snapshot.ready[0]) {
+		rows.push(nextTaskRow(snapshot.ready));
+	}
 
-	const summary = sections.map((section) => `${section.tasks.length} ${section.summaryLabel.toLowerCase()}`).join(" · ");
-	const lines = [fitStyled(theme, width, "accent", "●", `Task Ledger  ${summary}`)];
-	const layout: OverlayLayout = { lines, legendIndex: undefined, lastBranchIndex: undefined };
-	for (const section of sections) appendSection(layout, theme, width, section);
-	finishConnectors(layout, theme, width);
-	return lines;
+	rows.push(...followingRows(snapshot, theme, width, attention, MAX_OVERLAY_LINES - rows.length));
+	return layoutRows(theme, width, rows);
+}
+
+/** A finished line, or a task row whose trailing part lines up with the other task rows. */
+type Row = string | TaskRow;
+
+/** What needs the developer; otherwise the shortcut target while working, or the next ready ids. */
+function followingRows(snapshot: OverlaySnapshot, theme: Theme, width: number, attention: readonly AttentionItem[], room: number): Row[] {
+	if (attention.length > 0) {
+		const shown = attention.slice(0, room);
+		return shown.map((item, index) => attentionRow(theme, width, item, index === shown.length - 1 ? attention.length - shown.length : 0));
+	}
+	const [target, ...after] = snapshot.ready;
+	if (!target) return [];
+	// The Alt shortcuts still act on the first ready task while this session works.
+	if (snapshot.working?.length) return [nextTaskRow(snapshot.ready)];
+	return after.length > 0 ? [nextRow(theme, width, after)] : [];
 }
 
 function appendStatusCount(parts: string[], theme: Theme, label: SectionLabel, count: number): void {
@@ -108,81 +116,132 @@ function appendStatusCount(parts: string[], theme: Theme, label: SectionLabel, c
 }
 
 export function hasVisibleContent(snapshot: OverlaySnapshot): boolean {
-	return Boolean(
-		snapshot.error ||
-			snapshot.ready.length > 0 ||
-			snapshot.inProgress.length > 0 ||
-			snapshot.blocked.length > 0 ||
-			snapshot.pendingHuman.length > 0 ||
-			snapshot.stale.length > 0,
-	);
+	return Boolean(snapshot.error || snapshot.ready.length > 0 || (snapshot.working?.length ?? 0) > 0 || attentionItems(snapshot).length > 0);
 }
 
-function isFull(layout: OverlayLayout): boolean {
-	return layout.lines.length >= MAX_OVERLAY_LINES;
-}
+type Styled = readonly [text: string, color: TaskVisualColor];
 
-/** Add a section's first tasks and its "more" line, stopping when the overlay is full. */
-function appendSection(layout: OverlayLayout, theme: Theme, width: number, section: OverlaySection): void {
-	const visible = section.tasks.slice(0, MAX_TASKS_PER_SECTION);
-	const style = sectionStyle(section.label);
-	for (const [index, task] of visible.entries()) {
-		if (isFull(layout)) return;
-		appendTask(
-			layout,
-			renderTaskLine(theme, {
-				prefix: "├─ ",
-				prefixColor: "dim",
-				sectionIcon: style.icon,
-				task,
-				primaryColor: style.color,
-				idColor: "dim",
-				titleColor: "text",
-				width,
-			}),
-			section.label === "Ready" && index === 0,
-		);
-	}
-	const remaining = section.tasks.length - visible.length;
-	if (remaining > 0 && !isFull(layout)) {
-		layout.lastBranchIndex = layout.lines.length;
-		layout.lines.push(fitStyled(theme, width, "dim", "├─", `${remaining} more ${section.summaryLabel.toLowerCase()}`));
-	}
-}
+type AttentionItem = { task: TaskSummary; icon: string; color: TaskVisualColor; label: string };
 
-function appendTask(layout: OverlayLayout, rows: RenderedLine[], withLegend: boolean): void {
-	if (rows.length === 0) return;
-	layout.lastBranchIndex = layout.lines.length;
-	const room = MAX_OVERLAY_LINES - layout.lines.length;
-	layout.lines.push(...rows.slice(0, room).map((row) => row.text));
-	// Reserve a subordinate line after the target's complete wrapped title.
-	// Its outer connector depends on whether another branch fits below it.
-	if (withLegend && !isFull(layout)) {
-		layout.legendIndex = layout.lines.length;
-		layout.lines.push("");
-	}
-}
-
-/** Close the last branch and fill in the reserved legend line. */
-function finishConnectors({ lines, legendIndex, lastBranchIndex }: OverlayLayout, theme: Theme, width: number): void {
-	if (lastBranchIndex !== undefined) {
-		lines[lastBranchIndex] = (lines[lastBranchIndex] ?? "").replace("├─", "└─");
-	}
-	if (legendIndex !== undefined) {
-		const continued = lastBranchIndex !== undefined && lastBranchIndex > legendIndex;
-		const prefix = continued ? "│    ↳ " : "     ↳ ";
-		lines[legendIndex] = theme.fg("dim", truncateText(prefix + READY_ACTION_LEGEND, width));
-	}
-}
-
-function overlaySections(snapshot: OverlaySnapshot): OverlaySection[] {
+/** Tasks that wait on the developer, most urgent first. */
+function attentionItems(snapshot: OverlaySnapshot): AttentionItem[] {
+	const items = (label: SectionLabel, text: string, tasks: readonly TaskSummary[]) =>
+		tasks.map((task) => ({ task, ...sectionStyle(label), label: text }));
 	return [
-		{ label: "In progress", summaryLabel: "Active", tasks: snapshot.inProgress },
-		{ label: "Blocked", summaryLabel: "Blocked", tasks: snapshot.blocked },
-		{ label: "Pending human", summaryLabel: "Pending", tasks: snapshot.pendingHuman },
-		{ label: "Ready", summaryLabel: "Ready", tasks: snapshot.ready },
-		{ label: "Stale claims", summaryLabel: "Stale", tasks: snapshot.stale },
+		...items("Pending human", "waiting for your answer", snapshot.pendingHuman),
+		...items("Stale claims", "claim expired", snapshot.stale),
+		...items("Blocked", "blocked", snapshot.blocked),
 	];
+}
+
+/** `alt: i implement · r refine`, keys brighter than their labels. */
+function actionHints(): Styled[] {
+	const hints: Styled[] = [[`${altPrefix()} `, "dim"]];
+	for (const [index, { key, label }] of ACTION_HINTS.entries()) {
+		if (index > 0) hints.push([" · ", "dim"]);
+		hints.push([key, "text"], [` ${label}`, "dim"]);
+	}
+	return hints;
+}
+
+/** `working 4m` from the claim time; plain `working` without one. */
+function workingLabel(since: string | undefined, now: number): string {
+	const started = since ? Date.parse(since) : Number.NaN;
+	if (!Number.isFinite(started)) return "working";
+	const minutes = Math.max(0, Math.floor((now - started) / 60_000));
+	if (minutes < 1) return "working <1m";
+	if (minutes < 60) return `working ${minutes}m`;
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) return `working ${hours}h ${minutes % 60}m`;
+	return `working ${Math.floor(hours / 24)}d`;
+}
+
+/** `now:`, `next:` and `then:` start their rows, so ids line up underneath each other. */
+const LABEL_WIDTH = 5;
+
+type RowTask = { label: string; color: TaskVisualColor; task: TaskSummary; showPriority?: boolean };
+
+function rowLabel(label: string): string {
+	return `${label.padEnd(LABEL_WIDTH)} `;
+}
+
+/** `next: <id> [▲] <title…>   alt: i implement · r refine`: the task the Alt shortcuts act on. */
+function nextTaskRow(ready: readonly TaskSummary[]): TaskRow {
+	const showPriority = new Set(ready.map((task) => task.priority)).size > 1;
+	return taskRow({ label: "next:", color: "accent", task: ready[0] ?? {}, showPriority }, actionHints());
+}
+
+type TaskRow = { left: readonly Styled[]; title: string; trailing: readonly Styled[] };
+
+/** `<label> <id> [▲] <title…>`, followed by `trailing`. */
+function taskRow(row: RowTask, trailing: readonly Styled[]): TaskRow {
+	const id = typeof row.task.id === "string" ? row.task.id : "unknown";
+	const title = typeof row.task.title === "string" ? row.task.title : "(untitled)";
+	const left: Styled[] = [[rowLabel(row.label), row.color], [`${id} `, "dim"]];
+	if (row.showPriority) {
+		const priority = priorityIcon(row.task.priority);
+		left.push([priority.icon, priority.color], [" ", "text"]);
+	}
+	return { left, title, trailing };
+}
+
+/**
+ * Trailing parts start a short gap after the longest title, in one column for all task rows,
+ * so they stay near the titles on wide terminals. Titles are cut when the row would not fit;
+ * the trailing part is dropped when the title would get too short.
+ */
+function layoutRows(theme: Theme, width: number, rows: readonly Row[]): string[] {
+	const taskRows = rows.filter((row): row is TaskRow => typeof row !== "string");
+	const natural = Math.max(0, ...taskRows.map((row) => visibleLength(row.left) + row.title.length));
+	const longestTrailing = Math.max(0, ...taskRows.map((row) => visibleLength(row.trailing)));
+	const column = Math.min(natural + TRAILING_GAP, width - longestTrailing);
+	return rows.map((row) => (typeof row === "string" ? row : renderTaskRow(theme, width, row, column)));
+}
+
+function renderTaskRow(theme: Theme, width: number, { left, title, trailing }: TaskRow, column: number): string {
+	const fixed = visibleLength(left);
+	const titleBudget = column - TRAILING_GAP - fixed;
+	if (titleBudget < Math.min(title.length, MIN_TITLE_WIDTH)) return styled(theme, [...left, [truncateText(title, width - fixed), "text"]], width);
+	const shownTitle = truncateText(title, titleBudget);
+	return styled(theme, [...left, [shownTitle, "text"], [" ".repeat(column - fixed - shownTitle.length), "dim"], ...trailing], width);
+}
+
+/** `? task-x3m waiting for your answer · <title…>  +2`. */
+function attentionRow(theme: Theme, width: number, item: AttentionItem, hidden: number): string {
+	const id = typeof item.task.id === "string" ? item.task.id : "unknown";
+	const title = typeof item.task.title === "string" ? item.task.title : "";
+	const more = hidden > 0 ? ` +${hidden}` : "";
+	const left: Styled[] = [[`${item.icon} `, item.color], [`${id} `, "dim"], [item.label, item.color]];
+	const budget = width - visibleLength(left) - more.length - 3;
+	const shownTitle = title && budget >= MIN_TITLE_WIDTH ? ` · ${truncateText(title, budget)}` : "";
+	return styled(theme, [...left, [shownTitle, "muted"], [more, "dim"]], width);
+}
+
+/** `then: task-5fa, task-f9u +3`: the ready tasks after the next one, ids only. */
+function nextRow(theme: Theme, width: number, tasks: readonly TaskSummary[]): string {
+	const ids = tasks.map((task) => (typeof task.id === "string" ? task.id : "unknown"));
+	const lead = rowLabel("then:");
+	let shown = ids.length;
+	const text = (count: number) => ids.slice(0, count).join(", ") + (count < ids.length ? ` +${ids.length - count}` : "");
+	while (shown > 1 && lead.length + text(shown).length > width) shown--;
+	return styled(theme, [[lead, "dim"], [text(shown), "muted"]], width);
+}
+
+function visibleLength(parts: readonly Styled[]): number {
+	return parts.reduce((sum, [text]) => sum + text.length, 0);
+}
+
+/** Style the parts, cutting the plain text at the width so the row never wraps. */
+function styled(theme: Theme, parts: readonly Styled[], width: number): string {
+	let room = width;
+	const out: string[] = [];
+	for (const [text, color] of parts) {
+		if (room <= 0 || text.length === 0) continue;
+		const piece = text.length <= room ? text : truncateText(text, room);
+		out.push(theme.fg(color, piece));
+		room -= piece.length;
+	}
+	return out.join("");
 }
 
 function fitStyled(theme: Theme, width: number, color: TaskVisualColor, prefix: string, text: string): string {

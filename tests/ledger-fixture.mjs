@@ -35,7 +35,7 @@ function taskDocument(task) {
 		const expiresAt = task.stale || task.status === "stale" ? EXPIRED_AT : ACTIVE_UNTIL;
 		lines.push(
 			"claim:",
-			"  actor: test-suite",
+			`  actor: ${task.actor ?? "test-suite"}`,
 			`  claimed_at: ${CREATED_AT}`,
 			`  expires_at: ${expiresAt}`,
 			`  heartbeat_at: ${CREATED_AT}`,

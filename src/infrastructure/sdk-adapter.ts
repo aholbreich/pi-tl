@@ -47,7 +47,7 @@ function taskData(task: SdkTask): Task {
 		...(task.type !== undefined ? { type: task.type } : {}),
 		...(task.depends_on !== undefined ? { depends_on: [...task.depends_on] } : {}),
 		...(task.tags !== undefined ? { tags: [...task.tags] } : {}),
-		...(task.claim ? { claim: { actor: task.claim.actor, expires_at: task.claim.expires_at } } : {}),
+		...(task.claim ? { claim: { actor: task.claim.actor, expires_at: task.claim.expires_at, claimed_at: task.claim.claimed_at } } : {}),
 		...(task.pending ? { pending: { question: task.pending.question, requester: task.pending.requester } } : {}),
 	};
 }

@@ -8,16 +8,20 @@ interface ActionWorld {
   taskSummary: { snapshot: Snapshot; lines: string[] };
 }
 
+const SHORTCUTS = "i implement · r refine";
+
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text } as Theme;
 
 Given("the task summary contains these tasks:", function (this: ActionWorld, table: DataTable) {
   const tasks = table.hashes();
-  for (const task of tasks) assert.ok(["Ready", "Pending"].includes(task.section));
+  for (const task of tasks) assert.ok(["Ready", "Pending", "Blocked", "Working"].includes(task.section));
   this.taskSummary = {
     snapshot: {
       ready: tasks.filter(task => task.section === "Ready"),
       pendingHuman: tasks.filter(task => task.section === "Pending"),
-      inProgress: [], blocked: [], stale: [],
+      blocked: tasks.filter(task => task.section === "Blocked"),
+      working: tasks.filter(task => task.section === "Working").map(task => ({ task })),
+      inProgress: tasks.filter(task => task.section === "Working"), stale: [],
     },
     lines: [],
   };
@@ -29,14 +33,25 @@ When("the developer views the task summary", function (this: ActionWorld) {
 
 Then("only {string} shows the implement and refine shortcuts", function (this: ActionWorld, id: string) {
   const { lines } = this.taskSummary;
-  const legends = lines.filter(line => line.includes("Alt:"));
+  const legends = lines.filter(line => line.includes(SHORTCUTS));
   assert.equal(legends.length, 1);
-  assert.ok(legends[0].includes("Alt: i implement · r refine"));
-  assert.ok(lines[lines.indexOf(legends[0]) - 1]?.includes(id), `expected shortcuts beneath ${id}`);
+  assert.ok(legends[0].startsWith(`next: ${id} `), `expected the shortcuts on the row of ${id}: ${legends[0]}`);
 });
 
 Then("the task summary shows no action legend", function (this: ActionWorld) {
   const { snapshot, lines } = this.taskSummary;
   for (const task of snapshot.pendingHuman) assert.ok(lines.some(line => line.includes(`${task.id} `)), `missing ${task.id}`);
-  assert.ok(lines.every(line => !line.includes("Alt:")));
+  assert.ok(lines.every(line => !line.includes(SHORTCUTS)));
+});
+
+Then("the task summary has {int} row(s)", function (this: ActionWorld, count: number) {
+  assert.equal(this.taskSummary.lines.length, count, this.taskSummary.lines.join("\n"));
+});
+
+Then("the second row lists {string} as the next ready tasks", function (this: ActionWorld, ids: string) {
+  assert.equal(this.taskSummary.lines[1], `then: ${ids}`);
+});
+
+Then("the second row shows that {string} is waiting for the developer's answer", function (this: ActionWorld, id: string) {
+  assert.match(this.taskSummary.lines[1] ?? "", new RegExp(`^\\? ${id} waiting for your answer`));
 });

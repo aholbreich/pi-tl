@@ -9,7 +9,7 @@ Feature: Handing a task to the agent for implementation
     When the developer asks the agent to implement the top ready task
     Then the task "task-login" is in progress and claimed by "pi:session-7f3a"
     And the agent is asked to implement "task-login" that Pi already claimed
-    And the task summary shows "task-login" as active
+    And the task summary shows "task-login" as this session's work
 
   Scenario: A rejected claim does not start implementation
     Given the ready task "task-login" exists

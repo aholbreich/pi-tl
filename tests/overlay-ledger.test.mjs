@@ -7,11 +7,13 @@ const { TaskSummaryController } = loadTlModule("pi/overlay/controller.ts");
 const { createLedgerPort } = loadTlModule("infrastructure/create-ledger-port.ts");
 const ALT = loadTlModule("pi/shared/keys.ts").altPrefix();
 
+const plain = { fg: (_color, text) => text };
+
 const theme = {
 	fg: (color, text) => `[${color}]${text}[/${color}]`,
 };
 
-async function refreshOverlay(t, fixture) {
+async function refreshOverlay(t, fixture, sessionId = "session-7f3a") {
 	const statuses = [];
 	const widgets = [];
 	const notices = [];
@@ -21,6 +23,7 @@ async function refreshOverlay(t, fixture) {
 		cwd: fixture.cwd,
 		signal: undefined,
 		hasUI: true,
+		sessionManager: { getSessionId: () => sessionId },
 		ui: {
 			theme,
 			notify: (message, level) => notices.push({ message, level }),
@@ -56,14 +59,32 @@ test("overlay discovers a parent SDK ledger and reports section counts", async (
 	assert.equal(result.overlay.firstReadyTaskId(), "task-ready");
 });
 
-test("expired claims remain active and are not exposed as ready shortcuts", async (t) => {
+test("expired claims count as stale, need the developer and are not exposed as ready shortcuts", async (t) => {
 	const fixture = await createLedgerFixture([{ id: "task-stale", title: "Expired claim", status: "stale" }]);
 	t.after(fixture.cleanup);
 
 	const result = await refreshOverlay(t, fixture);
 
-	assert.equal(result.statuses.at(-1).value, `[success]tasks:[/success] [dim]0 ready[/dim] [success]◐1[/success] [dim]· 0/1 done[/dim] [dim]· ${ALT}[/dim] [text]l[/text] [dim]ledger[/dim][dim] · [/dim][text]n[/text] [dim]new[/dim]`);
+	assert.equal(result.statuses.at(-1).value, `[success]tasks:[/success] [dim]0 ready[/dim] [warning]◇1[/warning] [dim]· 0/1 done[/dim] [dim]· ${ALT}[/dim] [text]l[/text] [dim]ledger[/dim][dim] · [/dim][text]n[/text] [dim]new[/dim]`);
 	assert.equal(result.overlay.firstReadyTaskId(), undefined);
+	const lines = result.widgets.at(-1).value({ requestRender() {} }, plain).render(80);
+	assert.deepEqual(lines, ["◇ task-stale claim expired · Expired claim"]);
+});
+
+test("this session's claim shows as the working row with the time since the claim", async (t) => {
+	const fixture = await createLedgerFixture([
+		{ id: "task-mine", title: "My work", status: "in_progress", actor: "pi:session-7f3a" },
+		{ id: "task-other", title: "Other work", status: "in_progress" },
+		{ id: "task-ready", title: "Next" },
+	]);
+	t.after(fixture.cleanup);
+
+	const result = await refreshOverlay(t, fixture);
+
+	const [row, next, ...rest] = result.widgets.at(-1).value({ requestRender() {} }, plain).render(80);
+	assert.deepEqual(rest, []);
+	assert.match(row, /^now: {2}task-mine My work +working \d+d$/);
+	assert.match(next, /^next: task-ready Next +.*i implement · r refine$/);
 });
 
 test("empty SDK ledger reports zero ready tasks and hides the widget", async (t) => {

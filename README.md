@@ -23,7 +23,7 @@ pi install npm:@aholbreich/pi-tl
 - **The agent follows the workflow.** It finds ready work, claims a task before editing, and notes progress. Then it
   closes the task, marks it blocked or asks you a question. It won't start a task someone else has claimed.
 - **One key from task to work.** `Alt+I` claims the top ready task and asks the agent to implement it.
-- **Always in view.** A compact summary sits above the editor. It refreshes after every agent turn and when another
+- **Always in view.** A two-row summary sits above the editor. It refreshes after every agent turn and when another
   program changes the ledger.
 - **Every change has a name.** Agent changes are recorded as `pi:<session-id>`, yours as `human`.
 - **Nothing else to install.** pi-tl reads and writes the ledger itself. The [`tl`](https://github.com/aholbreich/tl)
@@ -49,16 +49,35 @@ You need Pi with a configured model and Node.js 22.19 or newer, 24 or 26. Upgrad
 
 ## Ready work, above the editor
 
-![The task summary above the Pi editor: one active, one blocked, one pending and four ready tasks, with the Alt shortcuts under the next ready task](docs/images/tl-summary.png)
+The summary above the editor takes at most two rows. Most of the time it shows the next ready task with its
+shortcuts, then the ready tasks after it:
 
-The summary lists active, blocked, pending and ready tasks. The footer leads with what you can start, then
+```text
+next: task-e4r Board layout presets with a key to switch between them   alt: i implement · r refine
+then: task-5fa, task-f9u
+```
+
+While this session's agent works on a task, it shows that task and how long it has been claimed, then the task the
+shortcuts act on:
+
+```text
+now:  task-e4r Board layout presets with a key to switch between them   working 4m
+next: task-5fa Show the current task ID in the editor status          alt: i implement · r refine
+```
+
+A task waiting for your answer (`?`), an expired claim (`◇`) or a blocked task (`⊘`) takes the second row, for
+example `? task-x3m waiting for your answer · Choose a login provider +1`. Titles are cut to one line, and the
+priority mark `▲` appears only when the ready tasks differ in priority. Work other sessions hold is left to the
+footer.
+
+The footer leads with what you can start, then
 what is moving or stuck, then overall progress and the keys to open the ledger or create a task:
 `tasks: 4 ready ◐1 ◌2 ⊘1 ?1 · 12/20 done · alt: l ledger · n new`. `◐` active, `◌` waiting on prerequisites, `⊘` blocked,
 `?` waiting for your answer, `◇` expired claim; cancelled tasks do not count. A finished ledger shows
 `tasks: ✓ 20/20 done`; without a ledger it shows `tasks: no ledger · alt: n new`. On
 macOS the hint reads `⌥ l ledger · n new`; your terminal must send Option as Alt (Esc+ in iTerm2, "Use Option as Meta
 key" in Terminal.app). The
-Alt shortcuts act on the first ready task, the one with the `↳ Alt:` hint under it.
+Alt shortcuts act on the `next:` task, with or without a task in progress.
 
 | Key | Action |
 | --- | --- |

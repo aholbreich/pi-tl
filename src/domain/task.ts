@@ -24,7 +24,7 @@ export interface Task {
 	readonly depends_on?: readonly string[];
 	readonly tags?: readonly string[];
 	readonly references: readonly string[];
-	readonly claim?: { readonly actor: string | null; readonly expires_at: string | null };
+	readonly claim?: { readonly actor: string | null; readonly expires_at: string | null; readonly claimed_at?: string | null };
 	readonly pending?: { readonly question: string; readonly requester: string };
 	/** Full task document below the front matter: description, notes and further sections. */
 	readonly body: string;

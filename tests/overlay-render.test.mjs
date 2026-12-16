@@ -78,195 +78,135 @@ test("error snapshot renders error message", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Basic rendering
+// Focus line: idle
 // ---------------------------------------------------------------------------
 
-test("renders header with task counts", () => {
-	const lines = render({
+const NOW = Date.parse("2026-01-01T12:00:00Z");
+
+function renderAt(snapshot, width = 80) {
+	const { renderOverlayLines } = loadOverlay();
+	return renderOverlayLines(snapshot, theme, width, NOW);
+}
+
+test("idle: the first ready task with right-aligned shortcuts, then the next ready ids", () => {
+	const lines = renderAt({
 		...EMPTY,
-		ready: [task("t1", "Deploy")],
-		inProgress: [task("t2", "Fix bug")],
-		blocked: [task("t3", "Blocked task")],
+		ready: [task("task-e4r", "Board layout presets"), task("task-5fa", "Editor status"), task("task-f9u", "Ledger context")],
 	});
-	assert.match(lines[0], /Task Ledger/);
-	assert.match(lines[0], /1 active/);
-	assert.match(lines[0], /1 blocked/);
-	assert.match(lines[0], /1 ready/);
+	assert.equal(lines.length, 2);
+	assert.equal(lines[0], `next: task-e4r Board layout presets   ${ALT} i implement · r refine`);
+	assert.equal(lines[1], "then: task-5fa, task-f9u");
 });
 
-test("does not show sections with zero tasks in header", () => {
-	const lines = render({ ...EMPTY, ready: [task("t1", "Only ready")] });
-	assert.match(lines[0], /1 ready/);
-	assert.doesNotMatch(lines.join("\n"), /0 active/);
+test("idle: a single ready task is one row", () => {
+	assert.equal(renderAt({ ...EMPTY, ready: [task("task-a", "Only one")] }).length, 1);
 });
 
-test("renders task rows with section icons", () => {
-	const lines = render({
+test("the next ready ids end with +N when they do not fit", () => {
+	const ready = Array.from({ length: 12 }, (_, i) => task(`task-n${i}`, `Task ${i}`));
+	const [, next] = renderAt({ ...EMPTY, ready }, 50);
+	assert.ok(next.length <= 50, next);
+	assert.match(next, /^then: task-n1, task-n2, .* \+\d+$/);
+});
+
+test("on wide terminals the shortcuts stay a short gap after the title, not at the far edge", () => {
+	const [row] = renderAt({ ...EMPTY, ready: [task("task-a", "Short title")] }, 200);
+	assert.equal(row, `next: task-a Short title   ${ALT} i implement · r refine`);
+});
+
+test("titles never wrap; long titles are cut, then the shortcuts make way", () => {
+	const long = "A very long title that keeps going and going well past the edge of any terminal";
+	const [wide] = renderAt({ ...EMPTY, ready: [task("task-a", long)] }, 80);
+	assert.equal(wide.length, 80);
+	assert.match(wide, /…/);
+	assert.ok(wide.endsWith("r refine"));
+	const narrow = renderAt({ ...EMPTY, ready: [task("task-a", long)] }, 40);
+	assert.equal(narrow.length, 1);
+	assert.ok(narrow[0].length <= 40);
+	assert.doesNotMatch(narrow[0], /implement/);
+});
+
+test("the priority mark appears only when ready tasks differ in priority", () => {
+	const same = renderAt({ ...EMPTY, ready: [task("task-a", "A", "high"), task("task-b", "B", "high")] });
+	assert.doesNotMatch(same[0], /▲/);
+	const mixed = renderAt({ ...EMPTY, ready: [task("task-a", "A", "high"), task("task-b", "B", "low")] });
+	assert.match(mixed[0], /^next: task-a ▲ A/);
+});
+
+// ---------------------------------------------------------------------------
+// Focus line: needs you and working
+// ---------------------------------------------------------------------------
+
+test("what needs the developer replaces the next ready ids", () => {
+	const lines = renderAt({
 		...EMPTY,
-		ready: [task("t1", "Deploy")],
-		inProgress: [task("t2", "Fix bug")],
+		ready: [task("task-a", "Ready A"), task("task-b", "Ready B")],
+		pendingHuman: [task("task-q", "Choose a login provider")],
+		blocked: [task("task-x", "Blocked work")],
 	});
-	assert.match(lines.join("\n"), /◐/);
-	assert.match(lines.join("\n"), /○/);
-	assert.match(lines.join("\n"), /t1/);
-	assert.match(lines.join("\n"), /t2/);
+	assert.equal(lines.length, 2);
+	assert.equal(lines[1], "? task-q waiting for your answer · Choose a login provider +1");
 });
 
-test("renders task title", () => {
-	const lines = render({ ...EMPTY, ready: [task("task-abc", "Fix login redirect loop")] });
-	assert.match(lines.join("\n"), /Fix login redirect loop/);
-});
-
-test("renders the compact action legend below the first ready task only", () => {
-	const lines = render({ ...EMPTY, ready: [task("t1", "First ready"), task("t2", "Second ready")] });
-	const joined = lines.join("\n");
-	assert.match(joined, /Alt: i implement · r refine/);
-	assert.doesNotMatch(joined, /\[Alt\+i\]Impl/);
-	// Legend appears once (right after t1, not again after t2).
-	const legendIndex = lines.findIndex((line) => line.includes("Alt: i implement"));
-	assert.ok(legendIndex > 0);
-	assert.match(lines[legendIndex - 1], /t1/);
-	assert.equal(lines.filter((line) => line.includes("Alt: i implement")).length, 1);
-});
-
-test("does not render the action legend when there are no ready tasks", () => {
-	const lines = render({ ...EMPTY, inProgress: [task("t1", "Active task")] });
-	assert.doesNotMatch(lines.join("\n"), /Alt: i implement/);
-});
-
-test("screenshot layout nests actions beneath the first Ready task, not Pending or the next Ready", () => {
-	const lines = render({
+test("without ready work, up to two attention rows show; the last counts the rest", () => {
+	const lines = renderAt({
 		...EMPTY,
-		pendingHuman: [task("task-pjt", "Plan tree feature support")],
-		ready: [task("task-ccv", "Human review"), task("task-ll9", "Layout testing")],
+		pendingHuman: [task("task-q", "Question")],
+		stale: [task("task-s", "Stale")],
+		blocked: [task("task-x", "Blocked")],
 	});
-	assert.deepEqual(lines.slice(1), [
-		"├─ ? task-pjt ▲ Plan tree feature support",
-		"├─ ○ task-ccv ▲ Human review",
-		"│    ↳ Alt: i implement · r refine",
-		"└─ ○ task-ll9 ▲ Layout testing",
+	assert.deepEqual(lines, ["? task-q waiting for your answer · Question", "◇ task-s claim expired · Stale +1"]);
+	for (const line of lines) assert.doesNotMatch(line, /implement/);
+});
+
+test("working: this session's task with the time since the claim, then the shortcut target", () => {
+	const lines = renderAt({
+		...EMPTY,
+		ready: [task("task-a", "Ready A"), task("task-b", "Ready B")],
+		inProgress: [task("task-w", "Working on it")],
+		working: [{ task: task("task-w", "Working on it"), since: "2026-01-01T11:56:00Z" }],
+	});
+	assert.deepEqual(lines, [
+		"now:  task-w Working on it   working 4m",
+		`next: task-a Ready A         ${ALT} i implement · r refine`,
 	]);
 });
 
-test("the legend follows the complete wrapped target without claiming the last task branch", () => {
-	const title = "Review all task actions and their complete end-to-end behavior including keyboard shortcuts";
-	const lines = render({ ...EMPTY, ready: [task("t1", title)] }, 55);
-	const legendIndex = lines.findIndex((line) => line.includes("Alt:"));
-	assert.ok(legendIndex > 2, "fixture must wrap the target title");
-	assert.match(lines[1], /^└─ ○ t1/);
-	assert.equal(lines.slice(1, legendIndex).map((line) => line.slice(10).trim()).join(" "), title);
-	assert.match(lines[legendIndex], /^     ↳ Alt:/);
-	assert.ok(lines.every((line) => line.length <= 55));
-});
-
-test("the legend keeps a connector when a later section or overflow entry follows", () => {
-	const lines = render({
+test("working: what needs the developer takes the second row before the shortcut target", () => {
+	const lines = renderAt({
 		...EMPTY,
-		ready: [task("t1", "Review")],
-		stale: Array.from({ length: 4 }, (_, i) => task(`s${i}`, "Expired claim")),
+		ready: [task("task-a", "Ready A")],
+		pendingHuman: [task("task-q", "Question")],
+		working: [{ task: task("task-w", "Working on it") }],
 	});
-	assert.equal(lines[2], "│    ↳ Alt: i implement · r refine");
-	assert.match(lines.at(-1), /^└─ 1 more stale$/);
+	assert.deepEqual(lines.map((line) => line.slice(0, 12)), ["now:  task-w", "? task-q wai"]);
 });
 
-test("a legend at the line limit is nested and does not leave a dangling outer connector", () => {
-	const lines = render({
-		ready: [task("t1", "Review"), task("t2", "Later")],
-		inProgress: Array.from({ length: 3 }, (_, i) => task(`a${i}`, "Active")),
-		blocked: Array.from({ length: 3 }, (_, i) => task(`b${i}`, "Blocked")),
-		pendingHuman: Array.from({ length: 3 }, (_, i) => task(`p${i}`, "Pending")),
-		stale: [],
-	});
-	assert.equal(lines.length, 12);
-	assert.match(lines[10], /^└─ ○ t1/);
-	assert.equal(lines[11], "     ↳ Alt: i implement · r refine");
-	assert.ok(!lines.some((line) => line.includes("t2")));
+test("working without ready work is a single row", () => {
+	assert.equal(renderAt({ ...EMPTY, working: [{ task: task("task-w", "Working on it") }] }).length, 1);
 });
 
-test("a Ready task hidden by the line limit does not leave an orphan legend", () => {
-	const lines = render({
+test("working time reads in minutes, hours and days", () => {
+	const label = (since) => renderAt({ ...EMPTY, working: [{ task: task("task-w", "W"), ...(since ? { since } : {}) }] })[0].replace(/^.* {2,}/, "");
+	assert.equal(label(undefined), "working");
+	assert.equal(label("2026-01-01T11:59:30Z"), "working <1m");
+	assert.equal(label("2026-01-01T10:55:00Z"), "working 1h 5m");
+	assert.equal(label("2025-12-29T12:00:00Z"), "working 3d");
+});
+
+test("other sessions' active tasks alone show no summary", () => {
+	const { hasVisibleContent } = loadOverlay();
+	assert.equal(hasVisibleContent({ ...EMPTY, inProgress: [task("task-o", "Other session")] }), false);
+	assert.deepEqual(renderAt({ ...EMPTY, inProgress: [task("task-o", "Other session")] }), []);
+});
+
+test("rows stay within narrow widths", () => {
+	const snapshot = {
 		...EMPTY,
-		inProgress: [task("a1", "Review pending implementation work ".repeat(30))],
-		ready: [task("t1", "Review")],
-	});
-	assert.equal(lines.length, 12);
-	assert.doesNotMatch(lines.join("\n"), /Alt:|t1/);
-});
-
-test("nested legend stays dim and truncates within narrow widths", () => {
-	const { renderOverlayLines } = loadOverlay();
-	const markedTheme = { ...theme, fg: (color, text) => `<${color}>${text}</${color}>` };
-	for (const width of [20, 30, 40, 80]) {
-		const lines = renderOverlayLines({ ...EMPTY, ready: [task("t1", "Review")] }, markedTheme, width);
-		const legend = lines.at(-1);
-		assert.match(legend, /^<dim>     ↳ Alt:.*<\/dim>$/);
-		const text = legend.replace(/<\/?dim>/g, "");
-		assert.ok(text.length <= width);
-		if (width < 34) assert.ok(text.endsWith("…"));
+		ready: [task("task-a", "Deploy staging environment"), task("task-b", "B")],
+		pendingHuman: [task("task-q", "A long question about many things")],
+	};
+	for (const width of [20, 30, 40, 60]) {
+		for (const line of renderAt(snapshot, width)) assert.ok(line.length <= width, `${width}: "${line}"`);
 	}
-});
-
-// ---------------------------------------------------------------------------
-// Width variations
-// ---------------------------------------------------------------------------
-
-test("renders within width 80", () => {
-	const lines = render({
-		...EMPTY,
-		ready: Array.from({ length: 4 }, (_, i) => task(`t${i}`, `Task ${i}`)),
-	}, 80);
-	for (const line of lines) {
-		assert.ok(line.length <= 80, `line exceeds width 80: "${line}"`);
-	}
-});
-
-test("renders within width 60", () => {
-	const lines = render({
-		...EMPTY,
-		ready: Array.from({ length: 3 }, (_, i) => task(`t${i}`, `Task number ${i}`)),
-		inProgress: [task("t99", "A reasonably long task title for testing")],
-	}, 60);
-	for (const line of lines) {
-		assert.ok(line.length <= 60, `line exceeds width 60: "${line}"`);
-	}
-});
-
-test("renders within width 40 (narrow terminal)", () => {
-	const lines = render({ ...EMPTY, ready: [task("t1", "Deploy staging")] }, 40);
-	for (const line of lines) {
-		assert.ok(line.length <= 40, `line exceeds width 40: "${line}"`);
-	}
-	assert.ok(lines.length >= 1);
-});
-
-// ---------------------------------------------------------------------------
-// Overflow / truncation
-// ---------------------------------------------------------------------------
-
-test("caps at MAX_OVERLAY_LINES (12)", () => {
-	const tasks = Array.from({ length: 20 }, (_, i) => task(`t${i}`, `Task ${i}`));
-	const lines = render({ ...EMPTY, ready: tasks });
-	assert.ok(lines.length <= 13, `expected <=13 lines (12+header), got ${lines.length}`);
-});
-
-test("shows 'N more' indicator for sections with excess tasks", () => {
-	const tasks = Array.from({ length: 6 }, (_, i) => task(`t${i}`, `Task ${i}`));
-	const lines = render({ ...EMPTY, ready: tasks });
-	assert.match(lines.join("\n"), /3 more/);
-});
-
-test("the last task branch closes above its subordinate action legend", () => {
-	const lines = render({ ...EMPTY, ready: [task("t1", "Single task")] });
-	assert.match(lines[1], /^└─ ○ t1/);
-	assert.equal(lines[2], "     ↳ Alt: i implement · r refine");
-	assert.doesNotMatch(lines.join("\n"), /├─/);
-});
-
-// ---------------------------------------------------------------------------
-// Priority icon
-// ---------------------------------------------------------------------------
-
-test("renders priority icon for high priority task", () => {
-	const lines = render({ ...EMPTY, ready: [task("t1", "Critical task", "high")] });
-	assert.match(lines.join("\n"), /▲/);
 });

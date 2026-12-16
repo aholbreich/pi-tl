@@ -297,11 +297,11 @@ Then("the agent is asked to implement {string} that Pi already claimed", functio
 	assert.ok(sentMessages[0]!.includes(`Pi already claimed ${id} for this session`));
 });
 
-Then("the task summary shows {string} as active", function (this: ActionsWorld, id: string) {
+Then("the task summary shows {string} as this session's work", function (this: ActionsWorld, id: string) {
 	const { widget } = actions(this);
 	assert.ok(widget, "expected the task summary to be visible");
 	const line = widget({ requestRender() {} }, theme).render(100).find((entry) => entry.includes(id));
-	assert.ok(line?.includes("◐"), `expected ${id} in the active section`);
+	assert.match(line ?? "", new RegExp(`^now: +${id} `), `expected ${id} on the now: row`);
 });
 
 Then("the developer is told that {string} is actively claimed by another actor", function (this: ActionsWorld, id: string) {
