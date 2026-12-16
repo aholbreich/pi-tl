@@ -57,14 +57,15 @@ export type DetailsLayout = { metadata: DetailLine[]; question: DetailLine[]; bo
  * has no header.
  */
 export function detailsLayout(content: DetailsContent, width: number, view: DetailsView, now = Date.now()): DetailsLayout {
-	if (typeof content === "string") return { metadata: [], question: [], body: plainLines(content, width) };
+	const bodyWidth = Math.min(width, 100);
+	if (typeof content === "string") return { metadata: [], question: [], body: plainLines(content, bodyWidth) };
 	const { task, events, dependencyStatuses } = content;
 	const description = task.body.replace(/^\r?\n/, "").trimEnd();
 	const body = view.showHistory ? `${description}\n\n${formatHistory(events)}` : description;
 	return {
 		metadata: metadataLines(task, dependencyStatuses, width, now, view.expandReferences),
 		question: questionLines(task, width),
-		body: markdownLines(body, width),
+		body: markdownLines(body, bodyWidth),
 	};
 }
 

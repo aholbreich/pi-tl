@@ -5,12 +5,11 @@ import { PANEL_CHROME_WIDTH, renderBoard } from "./view.js";
 import { ledgerErrorMessage } from "../../application/ledger-errors.js";
 import type { LedgerPort } from "../../application/ledger-port.js";
 import type { DetailsContent } from "./details.js";
-
-const BOARD_OVERLAY_WIDTH = 80;
+import { BoardLayout } from "./layout.js";
 
 type BoardLedger = Pick<LedgerPort, "readInventory" | "readDetails">;
 
-type BoardTui = { requestRender(): void };
+type BoardTui = { requestRender(): void; terminal?: { columns: number; rows: number } };
 
 /** Load the ledger and show the board until the user closes it or picks an action. */
 export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionContext, focusId?: string): Promise<BoardSelection | undefined> {
@@ -26,13 +25,15 @@ export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionCon
 
 	const dependencyStatuses = new Map(sections.flatMap(({ tasks }) => tasks.map((task) => [String(task.id), String(task.status)] as const)));
 	const loadDetails = (id: string) => ledger.readDetails(cwd, id, true).then(({ task, events }) => ({ task, events, dependencyStatuses }));
+	const layout = new BoardLayout(ledger, ctx.sessionManager?.getSessionId());
 	return ctx.ui.custom<BoardSelection | undefined>(
-		(tui, theme, _keybindings, done) => new TaskLedgerBoardComponent(tui, theme, sections, loadDetails, done, focusId),
+		(tui, theme, _keybindings, done) => new TaskLedgerBoardComponent(tui, theme, sections, loadDetails, done, { focusId, layout }),
 		{
 			overlay: true,
 			overlayOptions: {
-				width: BOARD_OVERLAY_WIDTH,
-				maxHeight: "80%",
+				// Pi retains this object and resolves both dimensions on every frame.
+				get width() { return layout.preset.width; },
+				get maxHeight() { return layout.preset.maxHeight; },
 				anchor: "center",
 			},
 		},
@@ -42,16 +43,19 @@ export async function openTaskLedgerBoard(ledger: BoardLedger, ctx: ExtensionCon
 /** Pi TUI component that connects the board state with its view. */
 export class TaskLedgerBoardComponent {
 	private readonly state: BoardState;
+	private readonly layout: BoardLayout;
 
 	constructor(
-		tui: BoardTui,
+		private readonly tui: BoardTui,
 		private readonly theme: Theme,
 		sections: BoardSection[],
 		loadDetails: (id: string) => Promise<DetailsContent>,
 		done: (result: BoardSelection | undefined) => void,
-		focusId?: string,
+		{ focusId, layout = new BoardLayout() }: { focusId?: string | undefined; layout?: BoardLayout } = {},
 	) {
-		this.state = new BoardState(sections, BOARD_OVERLAY_WIDTH - PANEL_CHROME_WIDTH, {
+		this.layout = layout;
+		layout.terminal = tui.terminal;
+		this.state = new BoardState(sections, layout.preset.width - PANEL_CHROME_WIDTH, {
 			requestRender: () => tui.requestRender(),
 			loadDetails,
 			done,
@@ -59,11 +63,17 @@ export class TaskLedgerBoardComponent {
 	}
 
 	render(width: number): string[] {
-		this.state.resizeDetails(width - PANEL_CHROME_WIDTH);
-		return renderBoard(this.state, this.theme, width);
+		this.layout.resize(width);
+		const preset = this.layout.preset;
+		return renderBoard(this.state, this.theme, Math.min(width, preset.width), preset.name, this.layout.height);
 	}
 
 	handleInput(data: string): void {
+		if (data === "w") {
+			this.layout.cycle();
+			this.tui.requestRender();
+			return;
+		}
 		this.state.handleInput(data);
 	}
 

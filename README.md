@@ -117,6 +117,7 @@ tasks, blocked, pending and expired claims. Press `a` to include done and cancel
 | `Enter` or `d` | Open the task details: a fixed header with the task facts above the scrolling notes |
 | `a` | Switch between the focused view and all tasks |
 | `h` | In details: show or hide the task history at the end of the body |
+| `w` | Cycle through fitting layouts: Compact (80 columns), Wide (120), Split (160). The board starts at the widest fit and remembers your choice for the session. |
 | `i` / `r` | Ask the agent to implement or refine the task (`i` claims it first) |
 | `e` | In details: edit the task body in the editor |
 | `m` | In details: edit the metadata (title, priority, type, tags, dependencies, references) in a form. Dependencies must be existing tasks and may not form a cycle |

@@ -234,6 +234,60 @@ function longDetails(lineCount = 40) {
 	return Array.from({ length: lineCount }, (_, i) => `DETAIL-LINE-${i + 1}`).join("\n");
 }
 
+test("live overlay dimensions follow the session choice and recover after a narrow resize", async () => {
+	const { openTaskLedgerBoard } = loadBoard();
+	const terminal = { columns: 180, rows: 40 };
+	const ready = [task("task-a"), task("task-b")];
+	const ledger = { readInventory: async () => ({ inventory: ready, ready, stale: [] }) };
+	let component, options;
+	async function open(sessionId) {
+		await openTaskLedgerBoard(ledger, {
+			sessionManager: { getSessionId: () => sessionId },
+			ui: { custom(factory, config) {
+				component = factory({ ...tui(), terminal }, theme, {}, () => {});
+				options = config.overlayOptions;
+			} },
+		});
+	}
+	await open("first");
+	assert.equal(options.width, 160);
+	component.handleInput("j");
+	component.handleInput("w");
+	assert.equal(options.width, 80);
+	assert.equal(options.maxHeight, "80%");
+	assert.match(component.render(options.width)[0], /task-b/);
+	component.handleInput("w");
+	assert.equal(options.width, 120);
+	assert.equal(options.maxHeight, "90%");
+	const header = component.render(options.width).slice(2, 4).join(" ");
+	assert.doesNotMatch(header, /…/);
+	assert.match(header, /In progress.*Pending human.*Stale claims.*Other.*Cancelled/);
+	await open("first");
+	assert.equal(options.width, 120);
+	terminal.columns = 80;
+	component.handleInput("w");
+	assert.equal(options.width, 80);
+	terminal.columns = 180;
+	assert.equal(options.width, 120);
+	await open("second");
+	assert.equal(options.width, 160);
+});
+
+test("Wide uses the taller viewport and wraps body text at 100 columns", async () => {
+	const { TaskLedgerBoardComponent } = loadBoard();
+	const terminal = { columns: 140, rows: 40 };
+	const c = new TaskLedgerBoardComponent({ ...tui(), terminal }, theme, [section("Ready", "○", ["t1"])],
+		async () => `${"word ".repeat(22)}\n${longDetails()}`, () => {});
+	c.handleInput("\r");
+	await setImmediate();
+	const lines = c.render(120);
+	assert.equal(lines.length, 36);
+	assert.equal(lines.filter(line => line.includes("word")).length, 2);
+	assert.match(lines.join("\n"), /DETAIL-LINE-20/);
+	c.handleInput("w");
+	assert.doesNotMatch(renderLines(c), /DETAIL-LINE-20/);
+});
+
 test("long details are clipped with a position indicator", async () => {
 	const c = createComponent({ sections: [section("Ready", "○", ["t1"])], loadDetails: async () => longDetails() });
 	c.handleInput("\r");

@@ -13,6 +13,8 @@ import { createLedgerFixture, recordFixtureEvent } from "../../tests/ledger-fixt
 
 class BoardWorld extends World {
   closed = false;
+  terminal = { columns: 80, rows: 40 };
+  overlay!: { width: number };
   cwd!: string;
   component!: { render(w: number): string[]; handleInput(d: string): void } | null;
   commands!: Map<string, unknown>;
@@ -81,13 +83,14 @@ async function registerInto(
     isIdle: () => true,
     sessionManager,
     ui: {
-      custom: (factory: unknown, _options: unknown) => {
+      custom: (factory: unknown, options: { overlayOptions: { width: number } }) => {
+        world.overlay = options.overlayOptions;
         const component = (factory as (
           tui: unknown, theme: unknown, kb: unknown, done: (r: unknown) => void,
         ) => {
           render: (w: number) => string[];
           handleInput: (d: string) => void;
-        })({ requestRender: () => {} }, testTheme, {}, () => { world.closed = true; });
+        })({ terminal: world.terminal, requestRender: () => {} }, testTheme, {}, () => { world.closed = true; });
         world.component = component;
         // Return immediately so the board stays open for interaction.
         return undefined;
@@ -106,7 +109,28 @@ async function registerInto(
   return { shortcuts };
 }
 
-const BOARD_WIDTH = 80;
+Given("the terminal has {int} columns", function (this: BoardWorld, columns: number) {
+  this.terminal.columns = columns;
+});
+
+When("the developer narrows the terminal to {int} columns", function (this: BoardWorld, columns: number) {
+  this.terminal.columns = columns;
+});
+
+When("the developer presses {string} on the board", function (this: BoardWorld, key: string) {
+  board(this).handleInput(key);
+});
+
+Then("the board shows the {string} preset at {int} columns", function (this: BoardWorld, preset: string, width: number) {
+  assert.equal(this.overlay.width, width);
+  assert.ok(rendered(this).includes(`w ${preset}`));
+});
+
+Then("the details of task {string} remain open", function (this: BoardWorld, id: string) {
+  assert.ok(rendered(this).includes(`Board - ${id}`));
+  assert.ok(rendered(this).includes("esc/b back"));
+});
+
 const DESCRIPTION = "Tag the release and publish the package";
 
 function checklist(steps: number): string {
@@ -119,7 +143,7 @@ function board(world: BoardWorld) {
 }
 
 function rendered(world: BoardWorld): string {
-  return board(world).render(BOARD_WIDTH).join("\n");
+  return board(world).render(world.overlay.width).join("\n");
 }
 
 function taskRows(world: BoardWorld) {
@@ -138,7 +162,7 @@ async function runCommand(world: BoardWorld, command: string) {
 async function openDetails(world: BoardWorld, taskId: string) {
   const component = board(world);
   for (let i = 0; i < 50; i++) {
-    const selected = component.render(BOARD_WIDTH).find((line) => line.includes("▸"));
+    const selected = component.render(world.overlay.width).find((line) => line.includes("▸"));
     if (selected?.includes(taskId)) {
       component.handleInput("\r");
       await waitForTaskDetails(world);
@@ -152,7 +176,7 @@ async function openDetails(world: BoardWorld, taskId: string) {
 async function waitForTaskDetails(world: BoardWorld) {
   for (let attempt = 0; attempt < 20; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 5));
-    if (!world.component?.render(100).join("\n").includes("Loading task details")) return;
+    if (!world.component?.render(world.overlay.width).join("\n").includes("Loading task details")) return;
   }
   assert.fail("task details did not finish loading");
 }
@@ -321,7 +345,7 @@ Then("the details show no scroll indicator", function (this: BoardWorld) {
 });
 
 Then("the details show at most {int} lines before the description", function (this: BoardWorld, limit: number) {
-  const lines = board(this).render(BOARD_WIDTH);
+  const lines = board(this).render(this.overlay.width);
   const detailsStart = lines.findIndex((line) => /^│ ─+ │$/.test(line)) + 1;
   const descriptionAt = lines.findIndex((line) => line.includes(DESCRIPTION));
   assert.ok(descriptionAt > 0, "expected the description to be visible");
@@ -331,7 +355,7 @@ Then("the details show at most {int} lines before the description", function (th
 });
 
 Then("the details show the question {string} above the description", function (this: BoardWorld, question: string) {
-  const lines = board(this).render(BOARD_WIDTH);
+  const lines = board(this).render(this.overlay.width);
   const questionAt = lines.findIndex((line) => line.includes(question));
   assert.ok(questionAt > 0, `expected the details to show "${question}"`);
   assert.ok(questionAt < lines.findIndex((line) => line.includes(DESCRIPTION)), "expected the question before the description");

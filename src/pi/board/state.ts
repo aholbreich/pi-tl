@@ -59,6 +59,7 @@ export class BoardState {
 	private detailsContent: DetailsContent = "";
 	private detailsLoading = false;
 	private detailsOffset = 0;
+	private detailsHeight = MAX_VISIBLE_DETAIL_LINES;
 	private showHistory = false;
 	private expandReferences = false;
 
@@ -117,11 +118,12 @@ export class BoardState {
 
 	visibleDetails(): VisibleDetails {
 		const { metadata, question, body } = this.detailLayout();
-		return { metadata, question, body: scrollWindow(body, this.detailsOffset, bodyWindowSize(metadata, question)) };
+		return { metadata, question, body: scrollWindow(body, this.detailsOffset, bodyWindowSize(this.detailsHeight, metadata, question)) };
 	}
 
-	resizeDetails(width: number): void {
+	resizeDetails(width: number, height = MAX_VISIBLE_DETAIL_LINES): void {
 		this.detailsWidth = Math.max(1, width);
+		this.detailsHeight = height;
 	}
 
 	handleInput(data: string): void {
@@ -195,9 +197,8 @@ export class BoardState {
 	}
 
 	private scrollDetails(delta: number): void {
-		const { metadata, question, body } = this.detailLayout();
-		const maxOffset = body.length - bodyWindowSize(metadata, question);
-		this.detailsOffset = clamp(this.detailsOffset + delta, maxOffset);
+		const { body } = this.visibleDetails();
+		this.detailsOffset = clamp(body.offset + delta, body.total - body.items.length);
 		this.callbacks.requestRender();
 	}
 
@@ -246,8 +247,8 @@ export class BoardState {
 }
 
 /** The header takes its lines from the details height, plus one for the rule; the body gets the rest. */
-function bodyWindowSize(metadata: readonly DetailLine[], question: readonly DetailLine[]): number {
-	return Math.max(1, MAX_VISIBLE_DETAIL_LINES - metadata.length - 1 - question.length);
+function bodyWindowSize(height: number, metadata: readonly DetailLine[], question: readonly DetailLine[]): number {
+	return Math.max(1, height - metadata.length - 1 - question.length);
 }
 
 /** Limit an index to 0..max; a negative max means there is nothing to move through. */
