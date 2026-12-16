@@ -687,3 +687,12 @@ test("agent prompts guide the agent to the ledger tools, not CLI commands", () =
 		assert.doesNotMatch(text, /\btl (list|ready|show|history|claim|note|close|block|pending|cancel|release|refine|create)\b/);
 	}
 });
+
+test("refine prompt makes the task implementation-ready without editing code or acting unconfirmed", () => {
+	const text = loadTlModule("pi/context/workflows.ts").buildTaskWorkflowPrompt("task-a1b", "refine");
+	assert.match(text, /^Refine task task-a1b so it is ready to implement/);
+	for (const expected of [/tl_task \(history: true\)/, /do not edit them/, /blockers/, /duplicates/, /tl_find/, /acceptance criteria/, /Approach section/, /splitting/, /apply only accepted changes/, /tl_refine/, /tl_create for splits/]) {
+		assert.match(text, expected);
+	}
+	assert.doesNotMatch(text, /tl_claim/);
+});

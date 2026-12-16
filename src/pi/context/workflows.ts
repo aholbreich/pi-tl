@@ -18,9 +18,15 @@ Workflow:
 7. Set status done with tl_update only when done and verified; otherwise hand off with status blocked, pending_human or released.`;
 	}
 
-	return `Refine task ${id}.
-Think about the broader context and potential impacts before making refinements. Be good Product owner and ensure the task aligns with overall goals.
-Read it with tl_task (history: true). Improve title, description, priority, type, tags, references or dependencies if useful. Present proposed refinements first if anything is ambiguous; then apply accepted changes with tl_refine. Do not edit repository files for this action.`;
+	return `Refine task ${id} so it is ready to implement. Act as a product owner: keep the task aligned with the project's goals.
+
+Workflow:
+1. Read it with tl_task (history: true). You may read repository files for context; do not edit them.
+2. Check readiness: blockers (unfinished prerequisites, open questions), likely duplicates or overlapping open tasks (a targeted tl_find with text), and references or assumptions that no longer match the code.
+3. Clarify title, type, priority, tags, references and dependencies.
+4. If the description lacks them, add acceptance criteria (observable outcomes that define done) and, for non-trivial work, a short Approach section: affected areas, key steps, risks and verification.
+5. If the task is too large for one focused session, propose splitting it into smaller tasks with dependencies.
+6. Present proposals first when anything is ambiguous or you suggest splitting, merging or cancelling; apply only accepted changes, with tl_refine (and tl_create for splits). Report findings even when nothing changes.`;
 }
 
 export function buildCapturePrompt(todos: string): string {

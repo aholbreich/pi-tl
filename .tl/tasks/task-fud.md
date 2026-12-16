@@ -1,11 +1,11 @@
 ---
 id: task-fud
 title: "Extend Refine to make tasks implementation-ready (acceptance criteria, approach, split, blockers, duplicates)"
-status: open
+status: "done"
 priority: medium
 type: feature
 created_at: 2026-12-15T22:39:15Z
-updated_at: 2026-12-15T22:42:34Z
+updated_at: 2026-12-15T22:44:38Z
 created_by: pi:01a27bd2-6fbf-711f-9a4c-80857c63e177
 tags:
   - "workflow"
@@ -42,3 +42,7 @@ Also fix the wording "Be good Product owner".
 - Tests asserting the refine prompt are updated; `npm run verify` passes.
 - `npm run context:show` output reviewed for token size (keep the prompt concise).
 
+
+## Notes
+
+- 2026-12-15T22:44:38Z [pi:01a27bd2-6fbf-711f-9a4c-80857c63e177] note: Rewrote the refine prompt in src/pi/context/workflows.ts: readiness check (blockers, duplicates via targeted tl_find, stale references), clarify fields, acceptance criteria + Approach for non-trivial work, propose splits, confirmation before split/merge/cancel, report findings. Fixed "Be good Product owner" wording. No new shortcut or WorkflowAction. Added test in tests/extension.test.mjs for the prompt contract (no tl_claim, no code edits). Prompt is ~158 words (was ~70), checked via npm run context:show. npm run verify: 333 tests pass, 82 BDD scenarios pass, typecheck/lint/arch/knip/package smoke OK.
