@@ -46,7 +46,7 @@ function analyzeCommits(commits) {
     const msg = line.replace(/^[a-f0-9]+\s+/, "");
     const lowered = msg.toLowerCase();
 
-    if (/^feat!?:/.test(lowered) || lowered.includes("breaking change:")) {
+    if (/^\w+(\([^)]+\))?!:/.test(lowered) || lowered.includes("breaking change:")) {
       counts.major++;
       reasons.push(msg);
     } else if (/^feat(\([^)]+\))?:/.test(lowered)) {
