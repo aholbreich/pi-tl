@@ -73,6 +73,18 @@ Feature: Task Ledger board navigation
     When the developer presses the "Alt+L" shortcut
     Then the board displays the task "task-shortcut" under section "Ready"
 
+  Scenario: Pressing Alt+L again closes the board
+    Given a task ledger has a ready task "task-shortcut"
+    When the developer presses the "Alt+L" shortcut
+    And the developer presses the "Alt+L" shortcut
+    Then the board is closed
+
+  Scenario: Alt+L closes the board directly from task details
+    Given a task ledger has a ready task "task-shortcut"
+    And the developer has opened the details of task "task-shortcut"
+    When the developer presses the "Alt+L" shortcut
+    Then the board is closed
+
   Scenario: The board counts closed tasks while they are hidden
     Given a task ledger has the following tasks:
       | id         | title   | status | priority |

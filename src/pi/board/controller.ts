@@ -1,4 +1,6 @@
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { matchesKey } from "@earendil-works/pi-tui";
+import { BOARD_KEY } from "../shared/keys.js";
 import { groupIntoSections, type BoardSection } from "../../domain/sections.js";
 import { BoardState, type BoardSelection } from "./state.js";
 import { PANEL_CHROME_WIDTH, renderBoard } from "./view.js";
@@ -50,7 +52,7 @@ export class TaskLedgerBoardComponent {
 		private readonly theme: Theme,
 		sections: BoardSection[],
 		loadDetails: (id: string) => Promise<DetailsContent>,
-		done: (result: BoardSelection | undefined) => void,
+		private readonly done: (result: BoardSelection | undefined) => void,
 		{ focusId, layout = new BoardLayout() }: { focusId?: string | undefined; layout?: BoardLayout } = {},
 	) {
 		this.layout = layout;
@@ -69,6 +71,10 @@ export class TaskLedgerBoardComponent {
 	}
 
 	handleInput(data: string): void {
+		if (matchesKey(data, BOARD_KEY)) {
+			this.done(undefined);
+			return;
+		}
 		if (data === "w") {
 			this.layout.cycle();
 			this.tui.requestRender();

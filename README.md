@@ -84,7 +84,7 @@ Alt shortcuts act on the `next:` task, with or without a task in progress.
 | `Alt+I` | Claim the first ready task for this session and ask the agent to implement it |
 | `Alt+R` | Ask the agent to refine the first ready task |
 | `Alt+T` | Hide or show the summary |
-| `Alt+L` | Open the board |
+| `Alt+L` | Open or close the board, including from task details |
 | `Alt+N` | Create a new task; offers to create the ledger first if there is none |
 
 If the claim fails, for example because someone else just took the task, nothing is sent to the agent.

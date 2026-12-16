@@ -267,9 +267,18 @@ When("the developer shows all tasks", function (this: BoardWorld) {
 });
 
 When("the developer presses the {string} shortcut", async function (this: BoardWorld, shortcut: string) {
+  // The focused board receives terminal input instead of the editor's shortcuts.
+  if (this.component && !this.closed && shortcut === "Alt+L") {
+    this.component.handleInput("\x1b[108;3u");
+    return;
+  }
   const handler = this.shortcuts.get(shortcut.toLowerCase()) as { handler(ctx: unknown): Promise<void> } | undefined;
   assert.ok(handler, `shortcut handler for "${shortcut}" not found`);
   await handler.handler(this.ctx);
+});
+
+Then("the board is closed", function (this: BoardWorld) {
+  assert.equal(this.closed, true);
 });
 
 When("the developer opens the details of task {string}", async function (this: BoardWorld, taskId: string) {
