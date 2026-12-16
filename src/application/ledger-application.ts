@@ -58,10 +58,10 @@ export class LedgerApplication implements LedgerPort {
 	 * separate ledger write: completed steps stay done and are never retried.
 	 */
 	async writeSteps(cwd: string, id: string | undefined, steps: readonly WriteStep[]): Promise<StepReport> {
-		const report: StepReport = { done: [], warnings: [] };
+		const report: StepReport = { done: [], notices: [] };
 		let ledger: LedgerSession;
 		try {
-			ledger = await this.backend.open(cwd, (message) => report.warnings.push(message), id);
+			ledger = await this.backend.open(cwd, (message) => report.notices.push(message), id);
 		} catch (error) {
 			report.failed = { step: steps[0]?.describe ?? "open ledger", message: ledgerErrorMessage(error) };
 			return report;
@@ -122,7 +122,7 @@ export class LedgerApplication implements LedgerPort {
 
 	private async write(cwd: string, id: string, notify: Notify, change: (ledger: Ledger, readTask: LedgerSession["readTask"]) => Promise<boolean>): Promise<boolean> {
 		try {
-			const ledger = await this.backend.open(cwd, (message) => notify(message, "warning"), id);
+			const ledger = await this.backend.open(cwd, (message) => notify(message, "info"), id);
 			return await change(ledger.mutations, (taskId) => ledger.readTask(taskId));
 		} catch (error) {
 			notify(ledgerErrorMessage(error), "error");

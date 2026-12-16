@@ -360,7 +360,7 @@ test("tl-board opens keyboard navigable overlay, claims the task and sends the i
 	assert.equal(claimed.claim.actor, "pi:session-7f3a");
 	if (await ledger.lockMode() === "fallback") {
 		const warning = notifications.shift();
-		assert.equal(warning?.level, "warning");
+		assert.equal(warning?.level, "info");
 		assert.match(warning.message, /Fallback lock/);
 	}
 	assert.deepEqual(notifications, [{ message: "Sent implement request for task-board to the agent.", level: "info" }]);
@@ -552,7 +552,7 @@ test("tl-board remove deletes a cancelled task through the SDK as the human acto
 	const removal = (await ledger.history("task-remove")).find((event) => event.event === "removed");
 	assert.equal(removal?.actor, "human");
 	assert.match(removal?.value ?? "", /created by mistake/);
-	assert.deepEqual(notifications.filter(({ level }) => level !== "warning").map(({ message }) => message), ["Removed task-remove."]);
+	assert.deepEqual(notifications.filter(({ message }) => !/Fallback lock/.test(message)).map(({ message }) => message), ["Removed task-remove."]);
 });
 
 test("tl-board remove falls back to the default reason when the entered reason is blank", async (t) => {

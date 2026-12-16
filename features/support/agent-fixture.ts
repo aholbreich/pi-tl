@@ -8,7 +8,10 @@ export const SESSION_ACTOR = `pi:${SESSION_ID}`;
 export type ToolResult = { content: Array<{ type: "text"; text: string }>; details: Record<string, unknown>; isError?: boolean };
 type Tool = { name: string; execute(id: string, params: unknown, signal: undefined, onUpdate: undefined, ctx: unknown): Promise<ToolResult> };
 
-export function registerAgentTools(cwd: string) {
+export type Notice = { message: string; level: string };
+
+/** Pass `notices` to run the tools with a UI that records what the developer is shown. */
+export function registerAgentTools(cwd: string, notices?: Notice[]) {
 	const tools = new Map<string, Tool>();
 	taskLedgerExtension({
 		on() {}, registerShortcut() {}, registerCommand() {},
@@ -17,6 +20,7 @@ export function registerAgentTools(cwd: string) {
 	return (name: string, params: unknown) => {
 		const tool = tools.get(name);
 		assert.ok(tool, `tool ${name} is registered`);
-		return tool.execute("call", params, undefined, undefined, { cwd, sessionManager });
+		const ui = notices && { notify: (message: string, level: string) => notices.push({ message, level }) };
+		return tool.execute("call", params, undefined, undefined, { cwd, sessionManager, hasUI: Boolean(ui), ui });
 	};
 }

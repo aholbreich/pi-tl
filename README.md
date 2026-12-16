@@ -142,8 +142,8 @@ When the ledger changes outside Pi, for example through the `tl` CLI, another se
 updates shortly after.
 
 Avoid changing tasks with the CLI while the agent is changing them. Pi runs on Bun, where pi-tl cannot load the
-native file lock and uses the SDK's fallback lock instead. The fallback lock does not keep the CLI out, and pi-tl
-warns once per session when it is in use.
+native file lock and uses the SDK's fallback lock instead. The fallback lock does not keep the CLI out, so pi-tl
+shows you an info note about it once per session, on the first change. The agent's tool replies leave it out.
 
 ## Contributing
 

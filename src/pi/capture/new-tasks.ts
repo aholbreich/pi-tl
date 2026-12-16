@@ -70,7 +70,7 @@ async function saveDraft({ ledger }: CommandDeps, ctx: ExtensionContext, { field
 		notify(`Not created: ${fields.title}. ${outcome.kind === "skipped" ? outcome.reference : outcome.message}`, "error");
 		return undefined;
 	}
-	for (const warning of outcome.warnings) notify(warning, "warning");
+	for (const notice of outcome.notices) notify(notice, "info");
 	if (outcome.historyEventFailed) notify(`${outcome.id} created without history: ${outcome.historyEventFailed}`, "warning");
 	if (outcome.linkFailure) notify(`${outcome.id} created but ${outcome.linkFailure.step} failed: ${outcome.linkFailure.message}`, "warning");
 	return outcome.id;

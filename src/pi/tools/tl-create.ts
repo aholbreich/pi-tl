@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import { createOne, type CreateOneOutcome, type NewTaskInput } from "../../application/use-cases/create-tasks.js";
 import type { Priority as TaskPriority } from "../../domain/task.js";
 import { NewTask } from "./schemas.js";
-import { actorOf, result, type ToolLedger } from "./tool-context.js";
+import { actorOf, result, showNotices, type ToolLedger } from "./tool-context.js";
 
 const CreateParams = Type.Object({ tasks: Type.Array(NewTask, { description: "Tasks to create in order", minItems: 1 }) });
 
@@ -22,7 +22,7 @@ function outcomeText(outcome: CreateOneOutcome): string {
 				? `${outcome.id} created, but ${outcome.linkFailure.step} failed: ${outcome.linkFailure.message}`
 				: `${outcome.id} ${done.join(", ")}.`;
 			const text = partial !== undefined ? [partial, ...outcome.linkDone.map((step) => `${step}.`)].join(" ") : linked;
-			return [text, ...outcome.warnings].join(" ");
+			return text;
 		}
 	}
 }
@@ -51,6 +51,7 @@ export function buildTlCreate(ledger: ToolLedger): ToolDefinition<typeof CreateP
 					depends_on: input.depends_on,
 				};
 				const outcome = await createOne(ledger, ctx.cwd, actor, taskInput, created);
+				if (outcome.kind === "created") showNotices(ctx, outcome.notices);
 				created.push(outcome.kind === "created" ? outcome.id : undefined);
 				lines.push(`#${index + 1} ${input.title.trim() || "(empty title)"}: ${outcomeText(outcome)}`);
 				if (outcome.kind !== "created" || outcome.linkFailure) failures++;

@@ -1,6 +1,6 @@
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import { openLedger } from "@aholbreich/tl-sdk";
-import { registerAgentTools, type ToolResult } from "../support/agent-fixture.js";
+import { registerAgentTools, type Notice, type ToolResult } from "../support/agent-fixture.js";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ interface FeedbackWorld {
 		cleanup: () => void;
 		execute: ReturnType<typeof registerAgentTools>;
 		results: ToolResult[];
+		notices: Notice[];
 		lockBefore?: { saved: boolean; value: string | undefined };
 	};
 }
@@ -34,7 +35,8 @@ async function updateTask(world: FeedbackWorld, params: Record<string, unknown>)
 
 Given("the ledger holds the task {string}", async function (this: FeedbackWorld, id: string) {
 	const fixture = await createLedgerFixture([{ id, title: "Roll out the new release" }]);
-	this.feedback = { cwd: fixture.cwd, cleanup: fixture.cleanup, execute: registerAgentTools(fixture.cwd), results: [] };
+	const notices: Notice[] = [];
+	this.feedback = { cwd: fixture.cwd, cleanup: fixture.cleanup, execute: registerAgentTools(fixture.cwd, notices), results: [], notices };
 });
 
 Given("the ledger cannot record history events", function (this: FeedbackWorld) {
@@ -80,13 +82,18 @@ Then("{string} has the reason {string} recorded exactly once", async function (t
 	assert.equal(task.notes.filter((note) => note.message === reason).length, 1);
 });
 
-Then("the agent receives one warning to avoid simultaneous changes from other tools", function (this: FeedbackWorld) {
-	const { results } = feedback(this);
+Then("the developer sees one notice to avoid simultaneous changes from other tools", function (this: FeedbackWorld) {
+	const { results, notices } = feedback(this);
 	assert.equal(results.length, 2);
 	assert.ok(results.every((result) => !result.isError), "both notes were saved");
-	const warnings = results.flatMap((result) => result.content.flatMap((part) => part.text.split("\n"))).filter((line) => /avoid concurrent writes/.test(line));
-	assert.equal(warnings.length, 1);
-	assert.match(warnings[0]!, /avoid concurrent writes.*CLI/);
+	const lock = notices.filter(({ message }) => /avoid concurrent writes.*CLI/.test(message));
+	assert.deepEqual(lock.map(({ level }) => level), ["info"]);
+});
+
+Then("the agent's replies do not mention simultaneous changes", function (this: FeedbackWorld) {
+	for (const result of feedback(this).results) {
+		assert.doesNotMatch(result.content.map((part) => part.text).join("\n"), /concurrent|lock/i);
+	}
 });
 
 After({ tags: "@ledger-write-feedback" }, function (this: FeedbackWorld) {

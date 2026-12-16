@@ -252,7 +252,7 @@ test("LedgerService.cancel fails with an error for a task actively claimed by an
 	assert.deepEqual(task.notes, []);
 });
 
-test("LedgerService warns about the fallback lock once per session across two writes", async (t) => {
+test("LedgerService informs about the fallback lock once per session across two writes", async (t) => {
 	const previous = process.env.TL_SDK_LOCK;
 	process.env.TL_SDK_LOCK = "fallback";
 	t.after(() => {
@@ -267,9 +267,8 @@ test("LedgerService warns about the fallback lock once per session across two wr
 	assert.equal(await session.claim(fixture.cwd, "task-one", "pi:session-7f3a", notices.notify), true);
 	assert.equal(await session.claim(fixture.cwd, "task-two", "pi:session-7f3a", notices.notify), true);
 
-	const warnings = notices.notices.filter(({ level }) => level === "warning");
-	assert.equal(warnings.length, 1);
-	assert.match(warnings[0].message, /avoid concurrent writes.*CLI/);
+	const lock = notices.notices.filter(({ message }) => /avoid concurrent writes.*CLI/.test(message));
+	assert.deepEqual(lock.map(({ level }) => level), ["info"]);
 	assert.equal((await session.readTask(fixture.cwd, "task-two")).status, "in_progress");
 });
 

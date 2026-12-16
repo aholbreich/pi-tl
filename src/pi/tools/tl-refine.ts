@@ -4,7 +4,7 @@ import { buildRefineSteps } from "../../application/use-cases/refine-task.js";
 import type { Priority as TaskPriority } from "../../domain/task.js";
 import { reportText } from "./report.js";
 import { DESCRIPTION_RULE, Priority, TaskId, TextList } from "./schemas.js";
-import { actorOf, result, type ToolLedger } from "./tool-context.js";
+import { actorOf, result, showNotices, type ToolLedger } from "./tool-context.js";
 
 const RefineParams = Type.Object({
 	id: TaskId,
@@ -34,6 +34,7 @@ export function buildTlRefine(ledger: ToolLedger): ToolDefinition<typeof RefineP
 			const steps = buildRefineSteps(id, fields, addDependsOn, removeDependsOn, actor);
 			if (steps.length === 0) return result("Nothing to change.", {}, true);
 			const report = await ledger.writeSteps(ctx.cwd, id, steps);
+			showNotices(ctx, report.notices);
 			return result(reportText(id, report), { id, ...report }, Boolean(report.failed));
 		},
 	};

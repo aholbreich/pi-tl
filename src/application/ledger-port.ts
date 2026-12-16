@@ -2,7 +2,8 @@ import type { LedgerEvent, Priority, Task } from "../domain/task.js";
 
 export type Notify = (message: string, level: "info" | "warning" | "error") => void;
 export type WriteStep = { describe: string; run: (ledger: Ledger) => Promise<unknown> };
-export type StepReport = { done: string[]; failed?: { step: string; message: string }; warnings: string[] };
+/** `notices` are advice for the developer, such as the fallback-lock note; they are not part of the agent's reply. */
+export type StepReport = { done: string[]; failed?: { step: string; message: string }; notices: string[] };
 
 export type LedgerDiscovery =
 	| { kind: "available" }

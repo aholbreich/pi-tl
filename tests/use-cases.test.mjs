@@ -176,7 +176,7 @@ function makeCreatePort({ createId = "task-created", failCreate = false, failLin
 	};
 	async function writeSteps(_cwd, _id, steps) {
 		const done = [];
-		const warnings = [];
+		const notices = [];
 		let failed;
 		for (const step of steps) {
 			try {
@@ -187,7 +187,7 @@ function makeCreatePort({ createId = "task-created", failCreate = false, failLin
 				break;
 			}
 		}
-		return { done, warnings, ...(failed ? { failed } : {}) };
+		return { done, notices, ...(failed ? { failed } : {}) };
 	}
 	return { writeSteps, calls, ledger };
 }

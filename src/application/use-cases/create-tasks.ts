@@ -45,7 +45,7 @@ export type CreateOneOutcome =
 			linkDone: string[];
 			historyEventFailed?: string;
 			linkFailure?: { step: string; message: string };
-			warnings: string[];
+			notices: string[];
 		};
 
 /** Create one task, then link it. A task stored without its history event is created, not replayed. */
@@ -90,6 +90,6 @@ export async function createOne(
 		linkDone: linkReport.done,
 		...(report.failed ? { historyEventFailed: report.failed.message } : {}),
 		...(linkReport.failed ? { linkFailure: linkReport.failed } : {}),
-		warnings: [...report.warnings, ...linkReport.warnings],
+		notices: [...report.notices, ...linkReport.notices],
 	};
 }

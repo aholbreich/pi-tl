@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import { buildUpdateSteps, isUpdateStatus, requiresReason, STATUSES } from "../../application/use-cases/task-transitions.js";
 import { reportText } from "./report.js";
 import { TaskId } from "./schemas.js";
-import { actorOf, result, type ToolLedger } from "./tool-context.js";
+import { actorOf, result, showNotices, type ToolLedger } from "./tool-context.js";
 
 const UpdateParams = Type.Object({
 	id: TaskId,
@@ -33,6 +33,7 @@ export function buildTlUpdate(ledger: ToolLedger): ToolDefinition<typeof UpdateP
 			const actor = actorOf(ctx);
 			const steps = buildUpdateSteps(params.id, { note: params.note, status, actor, reason: params.reason });
 			const report = await ledger.writeSteps(ctx.cwd, params.id, steps);
+			showNotices(ctx, report.notices);
 			return result(reportText(params.id, report), { id: params.id, ...report }, Boolean(report.failed));
 		},
 	};

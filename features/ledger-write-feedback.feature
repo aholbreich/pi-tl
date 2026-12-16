@@ -13,9 +13,10 @@ Feature: Ledger write feedback
     And the agent is told not to repeat the change
     And "task-deploy" has the reason "Waiting for the staging credentials" recorded exactly once
 
-  Scenario: The agent is warned once when other tools could write at the same time
+  Scenario: The developer, not the agent, is told once that other tools could write at the same time
     Given the ledger holds the task "task-deploy"
     And the ledger cannot prevent other tools from writing at the same time
     When the agent adds the note "Started the rollout" to "task-deploy"
     And the agent adds the note "Rollout is half done" to "task-deploy"
-    Then the agent receives one warning to avoid simultaneous changes from other tools
+    Then the developer sees one notice to avoid simultaneous changes from other tools
+    And the agent's replies do not mention simultaneous changes
