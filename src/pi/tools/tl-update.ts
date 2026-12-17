@@ -21,6 +21,7 @@ export function buildTlUpdate(ledger: ToolLedger): ToolDefinition<typeof UpdateP
 		promptSnippet: "Record progress on a task ledger task and change its status",
 		promptGuidelines: [
 			"Use tl_update with a note when you make meaningful progress, and status done only when the task is finished and verified.",
+			"If you stop before finishing a claimed task, use tl_update with a note on where you stopped and status released or blocked. Use pending_human if you need the user's answer.",
 			"Use tl_update status resolved or cancelled only with an answer or agreement the user gave in this conversation.",
 		],
 		parameters: UpdateParams,

@@ -65,6 +65,7 @@ type LedgerSummary = { inventory: Task[]; ready: Task[] };
 type LedgerInventory = LedgerSummary & { stale: Task[] };
 
 export interface LedgerPort extends LedgerDiscoveryPort, LedgerChangeSource {
+	readActiveClaims(cwd: string, actor: string): Promise<Task[]>;
 	readSummary(cwd: string): Promise<LedgerSummary>;
 	readInventory(cwd: string): Promise<LedgerInventory>;
 	readDetails(cwd: string, id: string, history: boolean): Promise<{ task: Task; events: LedgerEvent[] }>;

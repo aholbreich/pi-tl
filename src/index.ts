@@ -1,7 +1,8 @@
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectPreferences } from "./infrastructure/project-preferences.js";
 import { createOnboarding } from "./pi/commands/onboarding.js";
-import { LEDGER_CONTEXT } from "./pi/context/system.js";
+import { ledgerContext } from "./pi/context/system.js";
+import { actorOf } from "./pi/tools/tool-context.js";
 import { registerTlCommands } from "./pi/commands/register.js";
 import { TaskSummaryController } from "./pi/overlay/controller.js";
 import { registerTlTools } from "./pi/tools/register.js";
@@ -30,10 +31,13 @@ export default function taskLedgerExtension(pi: ExtensionAPI): void {
 	// Add TaskLedger guidance to the system prompt only for repositories that
 	// already contain `.tl/`. If the repo is not initialized, we stay quiet.
 	pi.on("before_agent_start", async (event, ctx) => {
-		if ((await ledger.discover(ctx.cwd)).kind !== "available") return;
-		return {
-			systemPrompt: `${event.systemPrompt}\n\n${LEDGER_CONTEXT}`,
-		};
+		try {
+			const claims = await ledger.readActiveClaims(ctx.cwd, actorOf(ctx));
+			return { systemPrompt: `${event.systemPrompt}\n\n${ledgerContext(claims)}` };
+		} catch {
+			// A missing or unreadable ledger must never prevent a turn.
+			return;
+		}
 	});
 
 	pi.on("turn_end", async (_event, ctx) => {

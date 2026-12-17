@@ -19,7 +19,10 @@ export function buildTlFind(ledger: ToolLedger): ToolDefinition<typeof FindParam
 		label: "tl:find",
 		description: "Find task ledger tasks without changing them. view=ready (default) lists claimable work, highest priority first.",
 		promptSnippet: "Find task ledger work: ready, active, blocked, pending, stale, open or all tasks",
-		promptGuidelines: ["Use tl_find before choosing task ledger work, and tl_task to read a task before working on it."],
+		promptGuidelines: [
+			"Use tl_find before choosing task ledger work, and tl_task to read a task before working on it.",
+			"If a task ledger exists and the user requests substantial implementation work without naming a task, check tl_find for a matching task first.",
+		],
 		parameters: FindParams,
 		async execute(_id, params, _signal, _onUpdate, ctx) {
 			return guarded(async () => {

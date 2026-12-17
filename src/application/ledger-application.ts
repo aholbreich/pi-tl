@@ -30,6 +30,13 @@ export class LedgerApplication implements LedgerPort {
 		return actor ? ` (by ${actor} until ${task.claim?.expires_at ?? "further notice"})` : "";
 	}
 
+	/** One list read per turn, without the board's ready and expired queries. */
+	async readActiveClaims(cwd: string, actor: string): Promise<Task[]> {
+		const tasks = await (await this.open(cwd)).list();
+		const now = this.clock.now();
+		return tasks.filter(task => activeClaimHolder(task, now) === actor);
+	}
+
 	/** Inventory and ready work for the passive summary; no expired-claim scan needed. */
 	async readSummary(cwd: string) {
 		return inventoryAndReady(await this.open(cwd));

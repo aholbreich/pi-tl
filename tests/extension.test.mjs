@@ -107,11 +107,25 @@ test("before_agent_start discovers a parent ledger asynchronously", async (t) =>
 	const { handlers } = registerExtension();
 	const handler = handlers.find(({ event }) => event === "before_agent_start").handler;
 
-	const result = await handler({ systemPrompt: "Base prompt" }, { cwd: fixture.cwd });
+	const result = await handler({ systemPrompt: "Base prompt" }, { cwd: fixture.cwd, sessionManager: { getSessionId: () => "test" } });
 
 	assert.match(result.systemPrompt, /^Base prompt/);
 	assert.match(result.systemPrompt, /task ledger exists/i);
 	assert.match(result.systemPrompt, /Use the tl_\* tools/);
+});
+
+test("claim reminders prioritize expiring leases and keep quoted titles on one bounded line", () => {
+	const { ledgerContext } = loadTlModule("pi/context/system.ts");
+	const claim = (id, expires_at, title = id) => ({ id, title, claim: { expires_at } });
+	const lines = ledgerContext([
+		claim("task-later", "2030-05-01T13:00:00Z", "a".repeat(150)),
+		claim("task-unknown", null),
+		claim("task-soon", "2030-05-01T12:00:00Z", 'Fix\n"login"'),
+	]).split("\n");
+	assert.equal(lines.length, 4);
+	assert.equal(lines[1], `This session holds the claim on task-soon (${JSON.stringify('Fix "login"')}, lease expires at 2030-05-01T12:00:00Z).`);
+	assert.match(lines[2], /task-later \("a{99}…",/);
+	assert.match(lines[3], /no recorded lease expiry/);
 });
 
 test("Alt+T toggles the live task ledger overlay", async (t) => {
