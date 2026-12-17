@@ -32,7 +32,7 @@ jobs:
           ref: bcda3fc85dd3a4b92518f64ab988bd18f76339b8 # 0.12.0
           path: peer
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: peer/go.mod
           cache-dependency-path: peer/go.sum
