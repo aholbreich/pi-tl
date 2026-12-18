@@ -1,11 +1,11 @@
 ---
 id: task-f9u
 title: "Ledger context: show this session's claims each turn, plus rules for matching tasks and stopping early"
-status: open
+status: "done"
 priority: medium
 type: feature
 created_at: 2026-12-15T22:57:34Z
-updated_at: 2026-12-15T22:57:34Z
+updated_at: 2026-12-17T23:26:11Z
 created_by: pi:01a27bd2-6fbf-711f-9a4c-80857c63e177
 tags:
   - "context"
@@ -48,3 +48,11 @@ If the user says "fix X" and a task for X exists, nothing prompts the agent to c
 - The context still appears only when `.tl/` exists.
 - Feature scenarios cover: claim shown, no claim, several claims, ledger read failure; `npm run verify` passes.
 - The user has reviewed and approved the prompt texts.
+
+## Notes
+
+- 2026-12-16T22:13:20Z [pi:01a280a4-3bb3-7523-a8bd-0ddbcec237dc] note: Reviewed the turn hook and SDK adapter. The existing summary path calls both list and ready, so the prompt will use a single list read instead. Plan: show up to three active claims, earliest expiry first, with exact UTC timestamps. Prompt review and approval will precede any commit.
+- 2026-12-16T22:15:25Z [pi:01a280a4-3bb3-7523-a8bd-0ddbcec237dc] note: Implemented one list read per turn, active session filtering, up to three expiry-ordered reminders with bounded quoted titles, silent failure, and two proposed tool guidelines. npm run verify passed: 335 unit tests, 106 scenarios (471 steps), static checks and package smoke tests. git diff --check passed. No commit yet; unrelated editor-status changes remain separate.
+- 2026-12-17T22:28:00Z [human] resolved: yes looks fine
+- 2026-12-17T23:25:38Z [pi:01a2861d-26b6-706c-9542-6904fc1d062f] note: Confirmed the recorded human approval and retained the approved prompt text. Fixed npm run context:show, which imported the removed constant, to render both no-claim and example-claim sections. Verified the isolated task-only staged tree: npm run verify passed (334 unit tests, 106 scenarios / 469 steps, static checks and package smoke), context:show and git diff --cached --check passed.
+- 2026-12-17T23:26:11Z [pi:01a2861d-26b6-706c-9542-6904fc1d062f] note: Committed the approved claim reminders, guidelines, context preview and tests as 4e4ce67, excluding unrelated work. Full checkout npm run verify passed as well: 368 unit tests, 121 BDD scenarios (572 steps), static checks and package smoke. npm run context:show confirmed both approved guidelines and the claim example.
