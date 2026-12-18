@@ -85,7 +85,8 @@ test("extension registers current tools, slash commands, and shortcuts", () => {
 	assert.deepEqual([...tools.keys()], ["tl_find", "tl_task", "tl_claim", "tl_update", "tl_create", "tl_refine"]);
 	assert.deepEqual([...tools.values()].map((tool) => tool.label), ["tl:find", "tl:task", "tl:claim", "tl:update", "tl:create", "tl:refine"]);
 	assert.ok(!tools.has("tl_bulk_create"));
-	assert.equal(shortcuts.size, 5);
+	assert.equal(shortcuts.size, 6);
+	assert.equal(shortcuts.get("alt+a").description, "Answer first pending Task Ledger question");
 	assert.equal(shortcuts.get("alt+l").description, "Open Task Ledger board");
 	assert.equal(shortcuts.get("alt+n").description, "New Task Ledger task");
 	assert.equal(shortcuts.get("alt+t").description, "Toggle task summary");
@@ -163,6 +164,43 @@ test("Alt+T toggles the live task ledger overlay", async (t) => {
 	await shortcuts.get("alt+t").handler(ctx);
 	assert.notEqual(widgets.get("pi-tl-overlay").value, undefined);
 	assert.deepEqual(notifications.at(-1), { message: "Task summary shown", level: "info" });
+});
+
+test("Alt+A with no pending questions never starts ready work", async t => {
+	const fixture = await createLedgerFixture([{ id: "task-ready" }]);
+	t.after(fixture.cleanup);
+	const { handlers, shortcuts } = registerExtension({ sendUserMessage: () => assert.fail("unexpected agent request") });
+	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	ctx.ui.custom = () => assert.fail("unexpected panel");
+	t.after(() => handlers.find(h => h.event === "session_shutdown").handler({}, ctx));
+	await shortcuts.get("alt+a").handler(ctx);
+	assert.deepEqual(notifications, [{ message: "No pending questions.", level: "info" }]);
+	assert.equal((await (await openLedger(ctx.cwd)).readTask("task-ready")).status, "open");
+});
+
+test("Alt+A does not redirect a stale hint to an unrelated pending question", async t => {
+	const fixture = await createLedgerFixture([
+		{ id: "task-first", status: "pending_human" }, { id: "task-second", status: "pending_human" },
+	]);
+	t.after(fixture.cleanup);
+	const ledger = await openLedger(fixture.cwd);
+	const { ctx, notifications } = makeCommandContext();
+	ctx.cwd = fixture.cwd;
+	ctx.ui.custom = () => assert.fail("the hinted question was already answered");
+	const { registerOverlayShortcuts } = loadTlModule("pi/overlay/shortcuts.ts");
+	const shortcuts = new Map();
+	let refreshed = false;
+	registerOverlayShortcuts({
+		pi: { registerShortcut: (key, handler) => shortcuts.set(key, handler) },
+		ledger: loadTlModule("infrastructure/create-ledger-port.ts").createLedgerPort(),
+		overlay: { firstPendingTaskId: () => "task-first", refresh: async () => { refreshed = true; } },
+	});
+	await ledger.resolve("task-first", { actor: "human", message: "Already handled" });
+	await shortcuts.get("alt+a").handler(ctx);
+	assert.match(notifications.at(-1).message, /task-first is no longer awaiting an answer/);
+	assert.equal(refreshed, true);
+	assert.equal((await ledger.readTask("task-second")).status, "pending_human");
 });
 
 test("Alt+i claims the top ready task as this session's agent and sends the implement request without the CLI", async (t) => {

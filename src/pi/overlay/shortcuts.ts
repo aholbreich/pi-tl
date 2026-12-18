@@ -4,13 +4,16 @@ import type { LedgerPort } from "../../application/ledger-port.js";
 import { claimThenPrompt } from "../../application/use-cases/claim-then-prompt.js";
 import { agentActor } from "../../domain/claims.js";
 import type { WorkflowAction } from "../../domain/actions.js";
+import { editTask } from "../commands/task-edit-forms.js";
+import { resumeAnsweredTask } from "../commands/workflow.js";
 import { buildTaskWorkflowPrompt } from "../context/workflows.js";
+import { ANSWER_KEY } from "../shared/keys.js";
 import type { TaskSummaryController } from "./controller.js";
 
-type ShortcutDeps = { pi: ExtensionAPI; ledger: Pick<LedgerPort, "claim">; overlay: TaskSummaryController; ensure: (ctx: ExtensionContext) => Promise<boolean> };
+type ShortcutDeps = { pi: ExtensionAPI; ledger: Pick<LedgerPort, "claim" | "readPendingQuestions" | "readTask" | "changeAs">; overlay: TaskSummaryController; ensure: (ctx: ExtensionContext) => Promise<boolean> };
 type Shortcut = { key: KeyId; description: string; run: (deps: ShortcutDeps, ctx: ExtensionContext) => Promise<void> };
 
-/** Keyboard shortcuts for the overlay; add one entry per shortcut. */
+/** Shortcuts that offer to initialize a missing ledger. */
 const SHORTCUTS: readonly Shortcut[] = [
 	{ key: "alt+t", description: "Toggle task summary", run: ({ overlay }, ctx) => overlay.toggle(ctx) },
 	{ key: "alt+i", description: "Implement top ready Task Ledger task", run: implementTopReady },
@@ -18,6 +21,20 @@ const SHORTCUTS: readonly Shortcut[] = [
 ];
 
 export function registerOverlayShortcuts(deps: ShortcutDeps): void {
+	// Answering never needs onboarding. Ignore key repeats while the panel is opening.
+	let answering = false;
+	deps.pi.registerShortcut(ANSWER_KEY, {
+		description: "Answer first pending Task Ledger question",
+		handler: async ctx => {
+			if (answering || !ctx.hasUI) return;
+			answering = true;
+			try {
+				await answerFirstPending(deps, ctx);
+			} finally {
+				answering = false;
+			}
+		},
+	});
 	for (const shortcut of SHORTCUTS) {
 		deps.pi.registerShortcut(shortcut.key, {
 			description: shortcut.description,
@@ -26,6 +43,20 @@ export function registerOverlayShortcuts(deps: ShortcutDeps): void {
 			},
 		});
 	}
+}
+
+async function answerFirstPending({ pi, ledger, overlay }: ShortcutDeps, ctx: ExtensionContext): Promise<void> {
+	// Stick to the hinted task if another writer answers it before the watcher refreshes.
+	if (!overlay.firstPendingTaskId()) await overlay.refresh(ctx);
+	const id = overlay.firstPendingTaskId();
+	if (!id) {
+		ctx.ui.notify("No pending questions.", "info");
+		return;
+	}
+	const result = await editTask(ledger, ctx, id, "resolve");
+	if (typeof result === "object") await resumeAnsweredTask(pi, ledger, ctx, result.resume);
+	// Refresh even on cancellation: the question may have been answered elsewhere.
+	await overlay.refresh(ctx);
 }
 
 function topReady(overlay: TaskSummaryController, ctx: ExtensionContext, hint: string): string | undefined {

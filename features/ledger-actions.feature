@@ -39,6 +39,28 @@ Feature: Managing tasks from the board
     When the developer answers "Use Keycloak" for "task-login" from its details on the board
     Then the task "task-login" is open again
     And the developer was not shown the edit menu
+    And the agent receives no request
+
+  Scenario: The developer can read the question while drafting on a narrow terminal
+    Given the task "task-login" is waiting for the answer to "Which sign-in provider should we use?"
+    When the developer drafts "Use Keycloak" in the answer panel at 32 columns
+    Then the answer panel shows the full question "Which sign-in provider should we use?"
+    And the answer panel shows the draft "Use Keycloak"
+
+  Scenario: Cancelling a draft leaves the question unanswered
+    Given the task "task-login" is waiting for the answer to "Which SSO provider?"
+    When the developer cancels the draft answer "Use Keycloak"
+    Then the task "task-login" still awaits "Which SSO provider?"
+    And the task "task-login" has no answer notes
+    And the agent receives no request
+
+  Scenario: A draft cannot answer a replacement question
+    Given the task "task-login" is waiting for the answer to "Which SSO provider?"
+    When the developer submits "Use Keycloak" with Ctrl+Enter after "task-login" changes its question to "Which region?"
+    Then the task "task-login" still awaits "Which region?"
+    And the answer panel warns that the question changed
+    And the answer panel shows the draft "Use Keycloak"
+    And the agent receives no request
 
   Scenario: The developer edits a task's body from its details
     Given the ready task "task-login" exists

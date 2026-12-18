@@ -22,11 +22,11 @@ const OTHER = "Other";
 
 /** Board sections in display order. */
 const SECTIONS = [
+	{ label: "Pending human", status: "pending_human" },
 	{ label: "In progress", status: "in_progress" },
 	{ label: READY },
 	{ label: WAITING },
 	{ label: "Blocked", status: "blocked" },
-	{ label: "Pending human", status: "pending_human" },
 	{ label: STALE },
 	{ label: OTHER },
 	{ label: "Done", status: "done", closed: true },

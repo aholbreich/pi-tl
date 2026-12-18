@@ -1,15 +1,18 @@
 import type { WorkflowAction } from "../../domain/actions.js";
 
+export type TaskWorkflow = WorkflowAction | "resume";
+
 /** `claimed`: Pi already claimed the task for this session before sending the request. */
-export function buildTaskWorkflowPrompt(id: string, action: WorkflowAction, options: { claimed?: boolean } = {}): string {
-	if (action === "implement") {
+export function buildTaskWorkflowPrompt(id: string, action: TaskWorkflow, options: { claimed?: boolean } = {}): string {
+	if (action === "implement" || action === "resume") {
 		const claim = options.claimed
 			? `Pi already claimed ${id} for this session; tl_claim ${id} renews the lease if the work takes long.`
 			: `Claim the task with tl_claim before editing; if the claim is rejected, stop and report it.`;
-		return `Implement or do task ${id}.
+		const resume = action === "resume";
+		return `${resume ? "Continue" : "Implement or do"} task ${id}.
 
 Workflow:
-1. Read the task with tl_task (history: true).
+1. Read the task with tl_task (history: true)${resume ? " and review the latest answer before continuing" : ""}.
 2. ${claim}
 3. When it's not a trivial new feature task, think about the broader context and potential impacts before making changes.
 4. Make focused changes for the task.

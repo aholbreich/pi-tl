@@ -1,5 +1,5 @@
 import { activeClaimHolder, HUMAN_ACTOR } from "../domain/claims.js";
-import { byPriorityThenId, type Task } from "../domain/task.js";
+import { byPriorityThenId, hasPendingQuestion, type Task } from "../domain/task.js";
 import type { Clock, LedgerBackend, LedgerReader, LedgerSession } from "./ledger-backend.js";
 import { ledgerErrorMessage } from "./ledger-errors.js";
 import type { ClaimResult, Ledger, LedgerChangeSource, LedgerDiscoveryPort, LedgerPort, Notify, StepReport, WriteStep } from "./ledger-port.js";
@@ -35,6 +35,12 @@ export class LedgerApplication implements LedgerPort {
 		const tasks = await (await this.open(cwd)).list();
 		const now = this.clock.now();
 		return tasks.filter(task => activeClaimHolder(task, now) === actor);
+	}
+
+	/** Keep inbox navigation in summary order without querying ready or expired work. */
+	async readPendingQuestions(cwd: string) {
+		const tasks = await (await this.open(cwd)).list();
+		return tasks.filter(hasPendingQuestion).sort(byPriorityThenId);
 	}
 
 	/** Inventory and ready work for the passive summary; no expired-claim scan needed. */

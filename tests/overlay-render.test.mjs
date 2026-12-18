@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { loadTlModule } from "./helpers.mjs";
 
 function loadOverlay() { return loadTlModule("pi/overlay/view.ts"); }
@@ -13,6 +14,10 @@ const theme = {
 
 function task(id, title, priority = "medium", tags = []) {
 	return { id, title, status: "open", priority, tags };
+}
+
+function pending(id, question = "Which provider?") {
+	return { id, title: "Choose a login provider", status: "pending_human", pending: { question } };
 }
 
 function render(snapshot, width = 80) {
@@ -137,25 +142,28 @@ test("the priority mark appears only when ready tasks differ in priority", () =>
 // Focus line: needs you and working
 // ---------------------------------------------------------------------------
 
-test("what needs the developer replaces the next ready ids", () => {
+test("the question replaces the next ready ids without counting blocked or stale tasks", () => {
 	const lines = renderAt({
 		...EMPTY,
 		ready: [task("task-a", "Ready A"), task("task-b", "Ready B")],
-		pendingHuman: [task("task-q", "Choose a login provider")],
+		pendingHuman: [pending("task-q", "  Which\r\n\t\x1b[31mprovider?\x1b[0m  ")],
 		blocked: [task("task-x", "Blocked work")],
+		stale: [task("task-s", "Stale")],
 	});
-	assert.equal(lines.length, 2);
-	assert.equal(lines[1], "? task-q waiting for your answer · Choose a login provider +1");
+	assert.deepEqual(lines, [
+		`next: task-a Ready A   ${ALT} i implement · r refine`,
+		`? task-q Which provider?   ${ALT} a answer`,
+	]);
 });
 
 test("without ready work, up to two attention rows show; the last counts the rest", () => {
 	const lines = renderAt({
 		...EMPTY,
-		pendingHuman: [task("task-q", "Question")],
+		pendingHuman: [pending("task-q")],
 		stale: [task("task-s", "Stale")],
 		blocked: [task("task-x", "Blocked")],
 	});
-	assert.deepEqual(lines, ["? task-q waiting for your answer · Question", "◇ task-s claim expired · Stale +1"]);
+	assert.deepEqual(lines, [`? task-q Which provider?   ${ALT} a answer`, "◇ task-s claim expired · Stale +1"]);
 	for (const line of lines) assert.doesNotMatch(line, /implement/);
 });
 
@@ -176,10 +184,11 @@ test("working: what needs the developer takes the second row before the shortcut
 	const lines = renderAt({
 		...EMPTY,
 		ready: [task("task-a", "Ready A")],
-		pendingHuman: [task("task-q", "Question")],
+		pendingHuman: [pending("task-q"), pending("task-b"), pending("task-c")],
+		blocked: [task("task-x", "Blocked work")],
 		working: [{ task: task("task-w", "Working on it") }],
 	});
-	assert.deepEqual(lines.map((line) => line.slice(0, 12)), ["now:  task-w", "? task-q wai"]);
+	assert.deepEqual(lines, ["now:  task-w Working on it   working", `? task-q Which provider? +2   ${ALT} a answer`]);
 });
 
 test("working without ready work is a single row", () => {
@@ -200,11 +209,43 @@ test("other sessions' active tasks alone show no summary", () => {
 	assert.deepEqual(renderAt({ ...EMPTY, inProgress: [task("task-o", "Other session")] }), []);
 });
 
+test("only the first visible question has an answer hint; +N counts only hidden questions", () => {
+	const pendingHuman = [pending("task-one"), pending("task-two", "Use SSO?"), pending("task-three")];
+	const lines = renderAt({ ...EMPTY, pendingHuman, stale: [task("task-s", "Stale")] });
+	assert.deepEqual(lines, [`? task-one Which provider?   ${ALT} a answer`, "? task-two Use SSO? +1"]);
+});
+
+test("the amber question marker and answer hint frame a one-line preview", () => {
+	const marked = { fg: (color, text) => `<${color}>${text}</${color}>` };
+	const [line] = loadOverlay().renderOverlayLines({ ...EMPTY, pendingHuman: [pending("task-q")] }, marked, 100);
+	assert.ok(line.startsWith("<warning>? </warning><dim>task-q</dim>"), line);
+	assert.ok(line.endsWith(`<dim>${ALT} </dim><text>a</text><dim> answer</dim>`), line);
+});
+
+test("long questions give way to the count and answer hint even with wide characters", () => {
+	const question = "Which 方式 should we use for authentication in the production environment?";
+	const snapshot = { ...EMPTY, ready: [task("task-a", "Ready")], pendingHuman: [pending("task-one", question), pending("task-two")] };
+	for (const width of [32, 40, 55, 80, 160]) {
+		const [, line] = renderAt(snapshot, width);
+		assert.ok(line.startsWith("? task-one W"), line);
+		assert.ok(line.endsWith(` +1   ${ALT} a answer`), line);
+		assert.ok(visibleWidth(line) <= width, line);
+		assert.ok(line.includes(width === 160 ? question : "…"), line);
+	}
+});
+
+test("very narrow terminals still show the answer key when its label won't fit", () => {
+	const [line] = renderAt({ ...EMPTY, pendingHuman: [pending("task-one")] }, 20);
+	assert.ok(line.startsWith("? task-one W"), line);
+	assert.ok(line.endsWith(`… ${ALT} a`), line);
+	assert.ok(visibleWidth(line) <= 20);
+});
+
 test("rows stay within narrow widths", () => {
 	const snapshot = {
 		...EMPTY,
 		ready: [task("task-a", "Deploy staging environment"), task("task-b", "B")],
-		pendingHuman: [task("task-q", "A long question about many things")],
+		pendingHuman: [pending("task-q", "A long question about many things")],
 	};
 	for (const width of [20, 30, 40, 60]) {
 		for (const line of renderAt(snapshot, width)) assert.ok(line.length <= width, `${width}: "${line}"`);

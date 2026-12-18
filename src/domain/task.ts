@@ -4,6 +4,7 @@ export type TaskSummary = {
 	status?: unknown;
 	priority?: unknown;
 	tags?: unknown;
+	pending?: { readonly question: string };
 };
 
 export type Priority = "low" | "medium" | "high";
@@ -25,11 +26,17 @@ export interface Task {
 	readonly tags?: readonly string[];
 	readonly references: readonly string[];
 	readonly claim?: { readonly actor: string | null; readonly expires_at: string | null; readonly claimed_at?: string | null };
-	readonly pending?: { readonly question: string; readonly requester: string };
+	readonly pending?: { readonly question: string; readonly requester: string; readonly requested_at: string };
 	/** Full task document below the front matter: description, notes and further sections. */
 	readonly body: string;
 	/** Only the "Description" section of the body, as `refine` accepts it. */
 	readonly description: string;
+}
+
+export type PendingQuestion = Task & { status: "pending_human"; pending: NonNullable<Task["pending"]> };
+
+export function hasPendingQuestion(task: Task): task is PendingQuestion {
+	return task.status === "pending_human" && !!task.pending;
 }
 
 /** Expired claims can be claimable without being open Ready work. */

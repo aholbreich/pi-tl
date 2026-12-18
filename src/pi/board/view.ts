@@ -1,8 +1,9 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { isClosedSection, type BoardSection } from "../../domain/sections.js";
 import type { BoardState, ScrollWindow } from "./state.js";
 import { renderTaskLine, sectionStyle, type RenderedLine, type TaskVisualColor } from "../shared/task-row.js";
-import { truncateText } from "../shared/text.js";
+import { questionPreview, truncateText } from "../shared/text.js";
 import { lineLength, type DetailLine } from "./detail-line.js";
 import { ruleLine } from "./details.js";
 
@@ -37,7 +38,7 @@ export function renderBoard(state: BoardState, theme: Theme, width: number, pres
 	const header = [panel.borderTop(title), panel.empty(), ...summaryLines(panel, theme, state.sections, preset !== "Compact"), panel.separator()];
 	const footer = [panel.separator(), ...keyHintLines(panel, theme, keyHints(state, layoutHint)), panel.borderBottom()];
 	const available = height === undefined ? undefined : height - header.length - footer.length;
-	const content = state.isShowingDetails ? detailsLines(panel, theme, state, available) : listLines(panel, theme, state);
+	const content = state.isShowingDetails ? detailsLines(panel, theme, state, available) : listLines(panel, theme, state, available);
 	return [...header, ...content, ...footer];
 }
 
@@ -101,9 +102,9 @@ class Panel {
 	}
 }
 
-function listLines(panel: Panel, theme: Theme, state: BoardState): string[] {
+function listLines(panel: Panel, theme: Theme, state: BoardState, available?: number): string[] {
 	const { items, offset, total } = state.visibleEntries();
-	const lines = items.flatMap((entry) => {
+	const groups = items.map((entry) => {
 		const isSelected = entry.id === state.selected?.id;
 		const closed = isClosedSection(entry.section);
 		const rows = renderTaskLine(theme, {
@@ -117,11 +118,49 @@ function listLines(panel: Panel, theme: Theme, state: BoardState): string[] {
 			width: panel.innerWidth,
 			selected: isSelected,
 		});
+		if (isSelected && state.canAnswer && entry.task.pending) {
+			rows.push(previewLine(theme, panel.innerWidth, entry.task.pending.question));
+		}
 		return rows.map((row) => isSelected ? panel.highlighted(row) : panel.styled(row));
 	});
-	if (total > items.length) {
-		lines.push(panel.text(`Showing ${offset + 1}-${offset + items.length} of ${total}`, "dim"));
+	const selected = items.findIndex(entry => entry.id === state.selected?.id);
+	return fitList(panel, groups, selected, offset, total, available);
+}
+
+function previewLine(theme: Theme, width: number, question: string): RenderedLine {
+	const indent = "    ";
+	const key = "  a";
+	const room = width - indent.length - key.length;
+	// Drop the label before squeezing the question below four cells.
+	const label = room >= " answer".length + 4 ? " answer" : "";
+	const preview = questionPreview(question, room - label.length);
+	return {
+		text: indent + theme.fg("warning", preview) + theme.fg("accent", key) + theme.fg("dim", label),
+		visibleLength: indent.length + visibleWidth(preview) + key.length + label.length,
+	};
+}
+
+/** Pi clips overlays from the bottom. Scroll by whole tasks, including wrapped titles and the preview. */
+function fitList(panel: Panel, groups: string[][], selected: number, offset: number, total: number, available = Infinity): string[] {
+	if (selected < 0) return [];
+	const height = groups.reduce((sum, group) => sum + group.length, 0);
+	if (height <= available && total === groups.length) return groups.flat();
+	const room = Math.max(2, available - 1);
+	let first = selected;
+	let end = first + 1;
+	let used = groups[first]!.length;
+	while (first > 0 && used + groups[first - 1]!.length <= room) {
+		first--;
+		used += groups[first]!.length;
 	}
+	while (end < groups.length && used + groups[end]!.length <= room) {
+		used += groups[end]!.length;
+		end++;
+	}
+	const lines = groups.slice(first, end).flat();
+	// If one title fills the viewport, retain its ID and the preview underneath it.
+	if (lines.length > room) lines.splice(room - 1, lines.length - room);
+	if (lines.length < available) lines.push(panel.text(`Showing ${offset + first + 1}-${offset + end} of ${total}`, "dim"));
 	return lines;
 }
 
@@ -166,7 +205,7 @@ function keyHints(state: BoardState, layoutHint: KeyHint): KeyHint[][] {
 	if (state.isShowingDetails) return chunk([...detailsKeyHints(state), layoutHint], DETAILS_HINT_COLUMNS);
 	const toggleHint = state.isShowingAll ? "focused" : "show all";
 	return [
-		[{ k: "n", d: "new" }, { k: "esc", d: "close" }, { k: "↑/↓", d: "nav" }, { k: "enter", d: "detail" }, { k: "a", d: toggleHint }],
+		[{ k: "n", d: "new" }, { k: "esc", d: "close" }, { k: "↑/↓", d: "nav" }, { k: "enter", d: "detail" }, { k: "f", d: toggleHint }],
 		[{ k: "i", d: "impl" }, { k: "r", d: "refine" }, layoutHint],
 	];
 }
@@ -228,10 +267,13 @@ function keyHintLines(panel: Panel, theme: Theme, rows: KeyHint[][]): string[] {
 function summaryLines(panel: Panel, theme: Theme, sections: BoardSection[], wrap: boolean): string[] {
 	if (sections.length === 0) return [panel.text("No visible tasks", "dim")];
 
-	const segments = sections.map((section): Segment => ({
-		text: `${sectionStyle(section.label).icon} ${section.label} ${section.tasks.filter((task) => typeof task.id === "string").length}`,
-		color: sectionStyle(section.label).color,
-	}));
+	const segments = sections.map((section): Segment => {
+		// Keep the Ready count visible alongside questions and active work at 80 columns.
+		const label = !wrap && section.label === "Pending human" ? "Pending" : section.label;
+		const { icon, color } = sectionStyle(section.label);
+		const count = section.tasks.filter(task => typeof task.id === "string").length;
+		return { text: `${icon} ${label} ${count}`, color };
+	});
 	if (segmentsLength(segments) <= panel.innerWidth) return [panel.styled(joinSegments(theme, segments))];
 	if (wrap) {
 		const rows: Segment[][] = [[]];

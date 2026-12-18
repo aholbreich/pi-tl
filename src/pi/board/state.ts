@@ -9,6 +9,16 @@ import { detailsLayout, type DetailsContent, type DetailsLayout } from "./detail
 const MAX_VISIBLE_TASKS = 8;
 const MAX_VISIBLE_DETAIL_LINES = 18;
 
+type DetailPosition = { offset: number; showHistory: boolean; expandReferences: boolean };
+
+/** Restore by ID, not index: answering a task can move it to a different section. */
+export type BoardFocus = {
+	id: string;
+	showAll?: boolean;
+	listOffset?: number;
+	details?: DetailPosition;
+};
+
 export type BoardSelection = { action: "new"; related?: string; previous?: string } | {
 	action: WorkflowAction | LifecycleAction;
 	id: string;
@@ -29,7 +39,7 @@ export type VisibleDetails = { metadata: DetailLine[]; question: DetailLine[]; b
 export type BoardCallbacks = {
 	requestRender: () => void;
 	loadDetails: (id: string) => Promise<DetailsContent>;
-	done: (result: BoardSelection | undefined) => void;
+	done: (result: BoardSelection | undefined, focus?: BoardFocus) => void;
 };
 
 const WORKFLOW_KEYS: ReadonlyMap<string, WorkflowAction> = new Map([
@@ -68,18 +78,22 @@ export class BoardState {
 		/** Characters available per details line; needed to know how far details can scroll. */
 		private detailsWidth: number,
 		private readonly callbacks: BoardCallbacks,
-		focusId?: string,
 	) {
 		this.focusedEntries = boardEntries(sections.filter((section) => !isClosedSection(section.label)));
 		this.allEntries = boardEntries(sections);
 		// Also open closed-only ledgers in all-mode, rather than an empty list.
 		// Preserve the existing single-active-task auto-expand behavior.
 		this.showAll = this.focusedEntries.length <= 1 && this.allEntries.length > this.focusedEntries.length;
-		if (focusId) {
-			if (!this.focusedEntries.some(entry => entry.id === focusId)) this.showAll = true;
-			this.selectedIndex = Math.max(0, this.entries().findIndex(entry => entry.id === focusId));
-			this.listOffset = Math.max(0, this.selectedIndex - MAX_VISIBLE_TASKS + 1);
-		}
+	}
+
+	restoreFocus(focus: BoardFocus): void {
+		if (!this.allEntries.some(entry => entry.id === focus.id)) return;
+		this.showAll = focus.showAll ?? this.showAll;
+		if (!this.focusedEntries.some(entry => entry.id === focus.id)) this.showAll = true;
+		const index = this.entries().findIndex(entry => entry.id === focus.id);
+		this.selectedIndex = index;
+		this.listOffset = Math.max(index - MAX_VISIBLE_TASKS + 1, Math.min(index, focus.listOffset ?? 0));
+		if (focus.details) void this.showDetails(focus.details);
 	}
 
 	get isEmpty(): boolean {
@@ -98,9 +112,13 @@ export class BoardState {
 		return this.detailsLoading;
 	}
 
-	/** The open task waits for the developer's answer. */
+	/** The board shortcut always applies to the selection, even in the list. */
 	get canAnswer(): boolean {
-		return this.isShowingDetails && this.selected?.task.status === "pending_human";
+		return this.selected?.task.status === "pending_human";
+	}
+
+	answerSelected(): void {
+		if (this.canAnswer) this.finish("answer");
 	}
 
 	/** The open task has references that tab can list one per line. */
@@ -132,11 +150,9 @@ export class BoardState {
 			else this.callbacks.done(undefined);
 			return;
 		}
-		if (data === "n") {
-			this.callbacks.done({ action: "new", ...(this.selected && { previous: this.selected.id }), ...(this.detailsTaskId && { related: this.detailsTaskId }) });
-			return;
-		}
+		if (data === "n") return this.newTask();
 		if (this.isEmpty) return;
+		if (data === "a") return this.answerSelected();
 		const handled = this.isShowingDetails ? this.handleDetailsInput(data) : this.handleListInput(data);
 		if (handled) return;
 		if (isEnter(data) || data === "d") {
@@ -147,6 +163,14 @@ export class BoardState {
 		if (action) this.finish(action);
 	}
 
+	private newTask(): void {
+		this.callbacks.done({
+			action: "new",
+			...(this.selected && { previous: this.selected.id }),
+			...(this.detailsTaskId && { related: this.detailsTaskId }),
+		});
+	}
+
 	/** Handle keys specific to the details view; returns false for keys shared with the list. */
 	private handleDetailsInput(data: string): boolean {
 		const action = DETAILS_ACTION_KEYS.get(data);
@@ -155,7 +179,6 @@ export class BoardState {
 			return true;
 		}
 		if (data === "b") this.backToList();
-		else if (data === "a" && this.canAnswer) this.finish("answer");
 		else if (data === "h") this.toggleHistory();
 		else if (isTab(data)) this.toggleReferences();
 		else if (isArrowUp(data) || data === "k") this.scrollDetails(-1);
@@ -166,7 +189,7 @@ export class BoardState {
 
 	/** Handle keys specific to the list view; returns false for keys shared with details. */
 	private handleListInput(data: string): boolean {
-		if (data === "a") this.toggleShowAll();
+		if (data === "f") this.toggleShowAll();
 		else if (isArrowUp(data) || data === "k") this.moveSelection(-1);
 		else if (isArrowDown(data) || data === "j") this.moveSelection(1);
 		else return false;
@@ -214,13 +237,13 @@ export class BoardState {
 		this.scrollDetails(0);
 	}
 
-	private async showDetails(): Promise<void> {
+	private async showDetails(position?: DetailPosition): Promise<void> {
 		const id = this.selected?.id;
 		if (id === undefined) return;
 		this.detailsTaskId = id;
-		this.detailsOffset = 0;
-		this.showHistory = false;
-		this.expandReferences = false;
+		this.detailsOffset = position?.offset ?? 0;
+		this.showHistory = position?.showHistory ?? false;
+		this.expandReferences = position?.expandReferences ?? false;
 		this.detailsLoading = true;
 		this.detailsContent = "Loading task details…";
 		this.callbacks.requestRender();
@@ -242,7 +265,15 @@ export class BoardState {
 	}
 
 	private finish(action: WorkflowAction | LifecycleAction): void {
-		if (this.selected) this.callbacks.done({ action, id: this.selected.id });
+		const id = this.selected?.id;
+		if (!id) return;
+		if (this.canAnswer && (action === "answer" || action === "edit")) {
+			const focus: BoardFocus = { id, showAll: this.showAll, listOffset: this.listOffset };
+			if (this.isShowingDetails) {
+				focus.details = { offset: this.detailsOffset, showHistory: this.showHistory, expandReferences: this.expandReferences };
+			}
+			this.callbacks.done({ action, id }, focus);
+		} else this.callbacks.done({ action, id });
 	}
 }
 

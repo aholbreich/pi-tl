@@ -1,3 +1,15 @@
+import { stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+
+/** Pi's truncation respects grapheme widths but adds ANSI resets. Apply theme colors afterwards. */
+export function fitPlainText(text: string, width: number): string {
+	return visibleWidth(text) <= width ? text : stripTerminalSequences(truncateToWidth(text, width, "…"));
+}
+
+/** A question always occupies one terminal row in the board list and task summary. */
+export function questionPreview(question: string, width: number): string {
+	return fitPlainText(stripTerminalSequences(question).replace(/[\s\p{Cc}]+/gu, " ").trim(), width);
+}
+
 /** Shorten plain text to the width, marking the cut with an ellipsis. */
 export function truncateText(text: string, width: number): string {
 	if (width <= 0) return "";

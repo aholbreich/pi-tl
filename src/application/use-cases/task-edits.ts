@@ -21,14 +21,7 @@ export function availableEdits(task: Task, sessionId: string, now: number): Edit
 	const id = task.id;
 	const edits: EditOperation[] = [];
 
-	if (task.status === "pending_human") {
-		edits.push({
-			kind: "resolve",
-			actor: HUMAN_ACTOR,
-			question: task.pending?.question ?? "",
-			change: textChange((message) => (ledger, actor) => ledger.resolve(id, { actor, message })),
-		});
-	}
+	if (task.status === "pending_human") edits.push(answerOperation(task));
 
 	if (!FINAL_TASK_STATUSES.has(task.status)) {
 		edits.push(editBodyOperation(task));
@@ -72,6 +65,15 @@ export function availableEdits(task: Task, sessionId: string, now: number): Edit
 	}
 
 	return edits;
+}
+
+export function answerOperation(task: Task): Extract<EditOperation, { kind: "resolve" }> {
+	return {
+		kind: "resolve",
+		actor: HUMAN_ACTOR,
+		question: task.pending?.question ?? "",
+		change: textChange((message) => (ledger, actor) => ledger.resolve(task.id, { actor, message })),
+	};
 }
 
 function changePriorityOperation(task: Task): EditOperation {

@@ -67,8 +67,18 @@ test("non-interactive startup never asks or creates a ledger", async t => {
 test("declining any explicit action stops before opening a UI or sending work", async t => {
 	const f = fixture(t, { confirm: false });
 	for (const command of f.commands.values()) await command.handler("", f.ctx);
-	for (const shortcut of f.shortcuts.values()) await shortcut.handler(f.ctx);
+	for (const [key, shortcut] of f.shortcuts) {
+		if (key !== "alt+a") await shortcut.handler(f.ctx);
+	}
 	assert.equal(f.confirmations.length, 9);
 	assert.ok(!f.initialized());
 	assert.deepEqual([...f.boards, ...f.editors, ...f.messages, ...f.notifications], []);
+});
+
+test("Alt+A without a ledger never offers setup or opens another workflow", async t => {
+	const f = fixture(t);
+	await f.run(true, undefined, "alt+a");
+	assert.ok(!f.initialized());
+	assert.deepEqual([...f.confirmations, ...f.boards, ...f.editors, ...f.messages], []);
+	assert.deepEqual(f.notifications, [{ message: "No pending questions.", level: "info" }]);
 });

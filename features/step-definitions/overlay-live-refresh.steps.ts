@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { createLedgerPort } from "../../src/infrastructure/create-ledger-port.js";
 import { TaskSummaryController } from "../../src/pi/overlay/controller.js";
+import { altPrefix } from "../../src/pi/shared/keys.js";
 import { createLedgerFixture } from "../../tests/ledger-fixture.mjs";
 
 /** Longer than the watcher's debounce, so a missing refresh is not just a late one. */
@@ -18,6 +19,7 @@ type Live = {
 	cleanup: () => void;
 	overlay: TaskSummaryController;
 	statuses: string[];
+	workingMessage?: string | undefined;
 	widget: { current: WidgetFactory | undefined };
 };
 
@@ -38,6 +40,7 @@ Given("the task summary shows the ready task {string}", async function (this: Li
 		sessionManager: { getSessionId: () => SESSION_ID },
 		ui: {
 			theme,
+			setWorkingMessage: (message?: string) => { this.live.workingMessage = message; },
 			setStatus: (_key: string, value: string) => statuses.push(value),
 			setWidget: (_key: string, value: unknown) => { widget.current = value as WidgetFactory | undefined; },
 		} as unknown as ExtensionUIContext,
@@ -60,6 +63,10 @@ When("another program claims {string}", async function (this: LiveWorld, id: str
 	await claimAs(this.live, id, "terminal:alice");
 });
 
+When("another program asks {string} on {string}", async function (this: LiveWorld, question: string, id: string) {
+	await (await openLedger(this.live.cwd)).ask(id, { actor: "terminal:alice", question });
+});
+
 When("this session's agent claims {string}", async function (this: LiveWorld, id: string) {
 	await claimAs(this.live, id, `pi:${SESSION_ID}`);
 });
@@ -80,6 +87,17 @@ Then("the task summary automatically stops offering {string}", async function (t
 	assert.equal(summaryLine(this.live, id), undefined);
 });
 
+Then("the task summary automatically shows {string} for {string}", async function (this: LiveWorld, question: string, id: string) {
+	const preview = `? ${id} ${question}`;
+	await eventually(() => summaryLine(this.live, id)?.startsWith(preview) ?? false);
+	assert.ok(summaryLine(this.live, id)?.startsWith(preview), summaryLine(this.live, id));
+});
+
+Then("the task summary offers Alt+A for {string}", function (this: LiveWorld, id: string) {
+	assert.ok(summaryLine(this.live, id)?.endsWith(`${altPrefix()} a answer`));
+	assert.equal(this.live.overlay.firstPendingTaskId(), id);
+});
+
 Then("the footer status counts one active task", function (this: LiveWorld) {
 	assert.match(this.live.statuses.at(-1) ?? "", /^tasks: 0 ready ◐1 · /);
 });
@@ -90,6 +108,14 @@ Then("the task summary automatically shows only {string} as this session's work"
 	const lines = this.live.widget.current?.({ requestRender() {} }, theme).render(100) ?? [];
 	assert.equal(lines.length, 1, lines.join("\n"));
 	assert.match(lines[0] ?? "", working);
+});
+
+Then("the editor keeps its default working message", function (this: LiveWorld) {
+	assert.equal(this.live.workingMessage, undefined);
+});
+
+Then("the editor shows {string} instead of the default working message", function (this: LiveWorld, id: string) {
+	assert.equal(this.live.workingMessage, id);
 });
 
 Then("the task summary stays hidden", async function (this: LiveWorld) {

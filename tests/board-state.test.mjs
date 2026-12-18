@@ -51,6 +51,30 @@ test("the details answer key only works for a task waiting for an answer", () =>
 	assert.deepEqual(chosen, [{ action: "answer", id: "task-a01" }]);
 });
 
+test("returning from an answer restores the scroll window and follows a reordered task by ID", () => {
+	const tasks = Array.from({ length: 12 }, (_, i) => ({ id: `task-${i}`, status: "pending_human" }));
+	let focus;
+	const callbacks = { requestRender() {}, loadDetails: async () => "details", done: (_, position) => { focus = position; } };
+	const board = () => new BoardState([{ label: "Pending human", tasks }], 76, callbacks);
+	const original = board();
+	for (let i = 0; i < 10; i++) original.handleInput("j");
+	original.handleInput("k");
+	original.answerSelected();
+	const restored = board();
+	restored.restoreFocus(focus);
+	assert.equal(restored.selected.id, "task-9");
+	assert.equal(restored.visibleEntries().offset, 3);
+	const answered = { id: "task-9", status: "open" };
+	const refreshed = new BoardState([
+		{ label: "Ready", tasks: [{ id: "task-first" }, answered] },
+		{ label: "Pending human", tasks: tasks.filter(task => task.id !== answered.id) },
+	], 76, callbacks);
+	refreshed.restoreFocus(focus);
+	assert.equal(refreshed.selected.id, answered.id);
+	assert.equal(refreshed.canAnswer, false);
+	assert.equal(refreshed.visibleEntries().offset, 1);
+});
+
 function taskDetails(steps, events = []) {
 	const task = {
 		id: "task-a01", title: "a", status: "open", priority: "high", tags: [], references: [],

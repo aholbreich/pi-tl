@@ -15,6 +15,19 @@ Feature: Task Ledger board navigation
     And the board displays the task "task-active" under section "In progress"
     And the board displays the task "task-stale" under section "Stale claims"
 
+  Scenario: Questions come before work in progress and ready tasks
+    Given a task ledger has the following tasks:
+      | id          | title           | status        | priority |
+      | task-ready  | Deploy staging  | open          | high     |
+      | task-active | Fix login bug   | in_progress   | high     |
+      | task-ask    | Choose provider | pending_human | low      |
+    When the developer runs "/tl-board"
+    Then the board lists tasks in this order:
+      | id          |
+      | task-ask    |
+      | task-active |
+      | task-ready  |
+
   Scenario: The focused board keeps tasks waiting on dependencies and hides finished ones
     Given a task ledger has the following tasks:
       | id             | title          | status | priority | depends-on |
@@ -33,7 +46,7 @@ Feature: Task Ledger board navigation
       | task-finished  | Set up storage  | done      | medium   |            |
       | task-cancelled | Old import plan | cancelled | low      |            |
     And the developer has run "/tl-board"
-    When the developer shows all tasks
+    When the developer presses "f" on the board
     Then the board displays the task "task-fetch" under section "Ready"
     And the board displays the task "task-subscribe" under section "Waiting"
     And the board displays the task "task-finished" under section "Done"
@@ -104,7 +117,7 @@ Feature: Task Ledger board navigation
       | task-tests | Run e2e | open   | medium   |
       | task-done  | Shipped | done   | medium   |
     And the developer has run "/tl-board"
-    When the developer shows all tasks
+    When the developer presses "f" on the board
     Then the board shows a "Ready" count of 2
     And the board shows a "Done" count of 1
     And the board shows a "Cancelled" count of 0

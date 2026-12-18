@@ -17,13 +17,14 @@ Feature: Task summary focus
 
   Scenario: A question for the developer takes the place of the next ready tasks
     Given the task summary contains these tasks:
-      | id          | title                  | section |
-      | task-review | Review sign-in options | Ready   |
-      | task-login  | Add a sign-in form     | Ready   |
-      | task-scope  | Confirm sign-in scope  | Pending |
+      | id          | title                  | section | question              |
+      | task-review | Review sign-in options | Ready   |                       |
+      | task-login  | Add a sign-in form     | Ready   |                       |
+      | task-scope  | Confirm sign-in scope  | Pending | Do we need guest SSO? |
     When the developer views the task summary
     Then the task summary has 2 rows
-    And the second row shows that "task-scope" is waiting for the developer's answer
+    And the second row shows "Do we need guest SSO?" for "task-scope"
+    And only "task-scope" shows the answer shortcut
 
   Scenario: The shortcuts still name their task while this session works on another
     Given the task summary contains these tasks:

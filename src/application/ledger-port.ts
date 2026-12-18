@@ -1,4 +1,4 @@
-import type { LedgerEvent, Priority, Task } from "../domain/task.js";
+import type { LedgerEvent, PendingQuestion, Priority, Task } from "../domain/task.js";
 
 export type Notify = (message: string, level: "info" | "warning" | "error") => void;
 export type WriteStep = { describe: string; run: (ledger: Ledger) => Promise<unknown> };
@@ -66,6 +66,7 @@ type LedgerInventory = LedgerSummary & { stale: Task[] };
 
 export interface LedgerPort extends LedgerDiscoveryPort, LedgerChangeSource {
 	readActiveClaims(cwd: string, actor: string): Promise<Task[]>;
+	readPendingQuestions(cwd: string): Promise<PendingQuestion[]>;
 	readSummary(cwd: string): Promise<LedgerSummary>;
 	readInventory(cwd: string): Promise<LedgerInventory>;
 	readDetails(cwd: string, id: string, history: boolean): Promise<{ task: Task; events: LedgerEvent[] }>;

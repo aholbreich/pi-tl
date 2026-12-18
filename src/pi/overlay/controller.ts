@@ -40,6 +40,7 @@ function ledgerProgress(inventory: readonly Task[], ready: readonly Task[]): Led
 export class TaskSummaryController {
 	private uiCtx: ExtensionUIContext | undefined;
 	private widgetRegistered = false;
+	private workingTaskId: string | undefined;
 	private tui: TuiHandle | undefined;
 	private snapshot: OverlaySnapshot = EMPTY_SNAPSHOT;
 	// Incrementing serial that cancels stale async refreshes.
@@ -89,14 +90,14 @@ export class TaskSummaryController {
 			if (serial === this.refreshSerial) this.reportWatchError(error);
 		}
 		if (serial !== this.refreshSerial) return;
+		this.snapshot = next ?? EMPTY_SNAPSHOT;
+		this.updateWorkingMessage();
 		if (!next) {
-			this.snapshot = EMPTY_SNAPSHOT;
 			if (this.uiCtx) this.uiCtx.setStatus("pi-tl", missingLedgerStatus(this.uiCtx.theme));
 			this.hide();
 			return;
 		}
 
-		this.snapshot = next;
 		this.updateStatus();
 		if (this.hidden) {
 			this.hide();
@@ -129,6 +130,7 @@ export class TaskSummaryController {
 		this.watcher = undefined;
 		this.lastCtx = undefined;
 		this.snapshot = EMPTY_SNAPSHOT;
+		this.updateWorkingMessage();
 		this.hide();
 		this.uiCtx = undefined;
 	}
@@ -151,6 +153,11 @@ export class TaskSummaryController {
 
 	private reportWatchError(error: unknown): void {
 		this.uiCtx?.notify(`Cannot watch the task ledger for changes: ${ledgerErrorMessage(error)}`, "warning");
+	}
+
+	firstPendingTaskId(): string | undefined {
+		const id = this.snapshot.pendingHuman[0]?.id;
+		return typeof id === "string" ? id : undefined;
 	}
 
 	firstReadyTaskId(): string | undefined {
@@ -182,6 +189,15 @@ export class TaskSummaryController {
 			if (isMissingLedger(error)) return undefined;
 			return { ...EMPTY_SNAPSHOT, error: ledgerErrorMessage(error) };
 		}
+	}
+
+	/** Pi shares this message across extensions. Only write when our current task changes. */
+	private updateWorkingMessage(): void {
+		const id = this.snapshot.working?.[0]?.task.id;
+		const next = typeof id === "string" ? id : undefined;
+		if (next === this.workingTaskId) return;
+		this.uiCtx?.setWorkingMessage?.(next);
+		this.workingTaskId = next;
 	}
 
 	private updateStatus(): void {

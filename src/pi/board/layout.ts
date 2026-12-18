@@ -32,8 +32,9 @@ export class BoardLayout {
 		this.columns = width;
 	}
 
-	get height(): number | undefined {
-		if (this.preset === PRESETS[0]) return undefined;
+	/** Compact details have their own fixed viewport. Lists must fit the actual overlay. */
+	heightFor(details: boolean): number | undefined {
+		if (details ? this.preset === PRESETS[0] : !this.terminal) return undefined;
 		return Math.floor((this.terminal?.rows ?? 40) * parseInt(this.preset.maxHeight, 10) / 100);
 	}
 }

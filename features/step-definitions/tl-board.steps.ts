@@ -262,10 +262,6 @@ When("the developer runs {string} from a child directory", async function (this:
   await runCommand(this, command);
 });
 
-When("the developer shows all tasks", function (this: BoardWorld) {
-  board(this).handleInput("a");
-});
-
 When("the developer presses the {string} shortcut", async function (this: BoardWorld, shortcut: string) {
   // The focused board receives terminal input instead of the editor's shortcuts.
   if (this.component && !this.closed && shortcut === "Alt+L") {

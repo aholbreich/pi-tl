@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { loadTlModule } from "./helpers.mjs";
+import { visibleWidth } from "@earendil-works/pi-tui";
 
 function loadBoard() { return loadTlModule("pi/board/controller.ts"); }
 
@@ -261,7 +262,7 @@ test("live overlay dimensions follow the session choice and recover after a narr
 	assert.equal(options.maxHeight, "90%");
 	const header = component.render(options.width).slice(2, 4).join(" ");
 	assert.doesNotMatch(header, /…/);
-	assert.match(header, /In progress.*Pending human.*Stale claims.*Other.*Cancelled/);
+	assert.match(header, /Pending human.*In progress.*Ready.*Waiting.*Blocked.*Stale claims.*Other.*Cancelled/);
 	await open("first");
 	assert.equal(options.width, 120);
 	terminal.columns = 80;
@@ -449,31 +450,103 @@ test("\"b\" in list mode has no effect", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mode toggle — a
+// Answer questions and filter the list
 // ---------------------------------------------------------------------------
 
-test("\"a\" toggles from focused to all-mode", () => {
+function questions(...texts) {
+	return { label: "Pending human", tasks: texts.map((question, i) => task(`task-q${i}`, {
+		status: "pending_human", pending: { question }, title: "Decision",
+	})) };
+}
+
+test("one indented preview follows keyboard selection and leaves the list shortcuts alone", () => {
+	const sections = [section("Ready", "○", ["t1"]), questions("Release now?", "Which\n\tregion?")];
+	const c = createComponent({ sections, done: () => assert.fail("unexpected board action") });
+	c.handleInput("\x1ba");
+	c.handleInput("a");
+	assert.match(renderLines(c), /f show all/);
+	assert.doesNotMatch(renderLines(c), /Release now|Which|a answer/);
+	c.handleInput("j");
+	assert.match(renderLines(c), /▸ \? task-q0.*\n│ {5}Release now\?/);
+	c.handleInput("\x1b[B");
+	const lines = c.render(80);
+	assert.equal(lines.filter(line => line.includes("a answer")).length, 1);
+	const selected = lines.findIndex(line => line.includes("▸ ? task-q1"));
+	assert.ok(lines[selected + 1].includes("Which region?  a answer"));
+	assert.doesNotMatch(lines.join("\n"), /Release now/);
+	c.handleInput("k");
+	assert.match(renderLines(c), /Release now/);
+	c.handleInput("f");
+	assert.match(renderLines(c), /f focused/);
+	assert.doesNotMatch(renderLines(c), /a answer/);
+});
+
+test("a long question fits one row with a usable hint on narrow boards", () => {
+	const c = createComponent({ sections: [questions("Use \x1b[31m東京\x1b[0m for the production deployment?")] });
+	for (const width of [24, 32, 40, 80, 120]) {
+		const lines = c.render(width);
+		assert.ok(lines.every(line => visibleWidth(line) <= width), lines.join("\n"));
+		const preview = lines.find(line => line.includes("  a answer"));
+		assert.ok(preview?.includes("Use"), preview);
+		assert.doesNotMatch(preview, /\x1b|\n/);
+		if (width < 80) assert.match(preview, /…/);
+		else assert.match(preview, /東京 for the production deployment\?/);
+	}
+});
+
+test("a short, narrow board keeps the selected task and preview in the visible window", () => {
+	const { TaskLedgerBoardComponent } = loadBoard();
+	const terminal = { rows: 24, columns: 32 };
+	const pending = questions(...Array.from({ length: 10 }, (_, i) => `Q${i} for the developer?`));
+	for (const item of pending.tasks) item.title = "Review the sign-in flow";
+	const board = new TaskLedgerBoardComponent({ ...tui(), terminal }, theme, [pending], async () => "", () => {});
+	for (let i = 0; i < 9; i++) board.handleInput("j");
+	const lines = board.render(32);
+	assert.ok(lines.length <= 19, lines.join("\n"));
+	assert.match(lines.join("\n"), /▸ \? task-q9/);
+	assert.match(lines.join("\n"), /Q9 .*a answer/);
+	board.handleInput("k");
+	assert.match(renderLines(board, 32), /Q8 .*a answer/);
+});
+
+for (const key of ["a", "\x1ba", "\x1b[97;3u", "\x1b[27;3;97~"]) {
+	test(`Answer shortcut ${JSON.stringify(key)} targets the selected task in the list and details`, () => {
+		for (const details of [false, true]) {
+			const chosen = [];
+			const c = createComponent({ sections: [questions("One?", "Two?")], done: result => chosen.push(result) });
+			c.handleInput("j");
+			if (details) c.handleInput("\r");
+			assert.deepEqual(chosen, []);
+			c.handleInput(key);
+			assert.equal(chosen.length, 1);
+			assert.equal(chosen[0].action, "answer");
+			assert.equal(chosen[0].id, "task-q1");
+		}
+	});
+}
+
+test("\"f\" toggles from focused to all-mode", () => {
 	const c = createComponent({
 		sections: [
 			section("Ready", "○", ["t1", "t3"]),
 			section("Done", "✓", ["t2"]),
 		],
 	});
-	c.handleInput("a");
-	assert.match(renderLines(c), /a[ ]+focused/); // help line: a → toggle to focused
+	c.handleInput("f");
+	assert.match(renderLines(c), /f focused/);
 	assert.match(renderLines(c), /✓/); // Done section icon visible
 });
 
-test("\"a\" toggles back from all-mode to focused", () => {
+test("\"f\" toggles back from all-mode to focused", () => {
 	const c = createComponent({
 		sections: [
 			section("Ready", "○", ["t1", "t3"]),
 			section("Done", "✓", ["t2"]),
 		],
 	});
-	c.handleInput("a");
-	c.handleInput("a");
-	assert.match(renderLines(c), /a show all/); // help line indicates focused mode
+	c.handleInput("f");
+	c.handleInput("f");
+	assert.match(renderLines(c), /f show all/); // help line indicates focused mode
 });
 
 test("mode toggle resets selection to first task", () => {
@@ -487,7 +560,7 @@ test("mode toggle resets selection to first task", () => {
 	c.handleInput("j");
 	assert.match(renderLines(c), /▸.*t2/);
 	// Toggle to all-mode
-	c.handleInput("a");
+	c.handleInput("f");
 	assert.match(renderLines(c), /▸.*t1/); // reset to first
 });
 
@@ -647,7 +720,7 @@ test("focused view includes waiting and stale sections but excludes closed tasks
 	assert.doesNotMatch(renderLines(c), /✓.*t6/);
 	assert.doesNotMatch(renderLines(c), /✗.*t7/);
 	// Toggle to all-mode
-	c.handleInput("a");
+	c.handleInput("f");
 	assert.match(renderLines(c), /✓.*t6/);
 	assert.match(renderLines(c), /✗.*t7/);
 });
@@ -773,7 +846,7 @@ test("unselected rows colour only the section icon; ids are dim and closed title
 		{ label: "Done", icon: "✓", args: [], tasks: [task("task-old")] },
 	];
 	const c = new TaskLedgerBoardComponent(tui(), marked, sections, async () => "", () => {});
-	c.handleInput("a");
+	c.handleInput("f");
 	const row = (id) => c.render(80).find((line) => line.includes(`${id} `) && !line.includes("Board"));
 	assert.match(row("task-next"), /<accent>○ <\/accent><dim>task-next <\/dim>.*<text>Task task-next<\/text>/);
 	assert.match(row("task-old"), /<dim>task-old <\/dim>.*<dim>Task task-old<\/dim>/);

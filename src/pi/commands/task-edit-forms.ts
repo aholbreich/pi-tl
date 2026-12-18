@@ -1,10 +1,11 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ledgerErrorMessage } from "../../application/ledger-errors.js";
-import type { LedgerPort } from "../../application/ledger-port.js";
 import { availableEdits, executeEdit, type EditChange, type EditOperation } from "../../application/use-cases/task-edits.js";
 import { agentActor, guardedActor } from "../../domain/claims.js";
 import type { Priority, Task } from "../../domain/task.js";
 import { notifier, heldMessage } from "./workflow.js";
+import { openAnswerPanel } from "../answer/panel.js";
+import type { AnswerLedger } from "../answer/inbox.js";
 
 type TaskEdit = {
 	label: string;
@@ -15,14 +16,15 @@ type TaskEdit = {
 
 /**
  * Let the developer pick and apply one edit to a task. With `only`, that edit is
- * applied directly without the menu. Returns whether the ledger changed.
+ * applied directly without the menu. A saved answer may also request a handoff.
  */
 export async function editTask(
-	ledger: Pick<LedgerPort, "readTask" | "changeAs">,
+	ledger: AnswerLedger,
 	ctx: ExtensionContext,
 	id: string,
 	only?: EditOperation["kind"],
-): Promise<boolean> {
+): Promise<boolean | { resume: string }> {
+	if (only === "resolve") return openAnswerPanel(ledger, ctx, id);
 	let task: Task;
 	try {
 		task = await ledger.readTask(ctx.cwd, id);
@@ -47,6 +49,7 @@ export async function editTask(
 	const label = only ? forms[0]?.label : await ctx.ui.select(title, forms.map((edit) => edit.label));
 	const form = forms.find((entry) => entry.label === label);
 	if (!form) return false;
+	if ("resolve" in form) return openAnswerPanel(ledger, ctx, id);
 
 	const change = await form.ask(ctx, task);
 	if (!change) return false;
@@ -55,15 +58,11 @@ export async function editTask(
 	return true;
 }
 
-function formFor(task: Task, operation: EditOperation): TaskEdit {
+function formFor(task: Task, operation: EditOperation): TaskEdit | { label: string; resolve: true } {
 	const form = (label: string, done: string, ask: TaskEdit["ask"]): TaskEdit => ({ label, actor: operation.actor, done, ask });
 	switch (operation.kind) {
 		case "resolve":
-			return form(
-				`Answer: ${task.pending?.question ?? "pending question"}`,
-				`Answered ${task.id}; it is open again.`,
-				async (ctx) => operation.change(await ctx.ui.input("Answer", operation.question)),
-			);
+			return { label: "Answer question", resolve: true };
 		case "edit-body":
 			return form(
 				"Edit body",

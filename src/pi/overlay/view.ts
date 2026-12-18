@@ -1,8 +1,9 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import type { SectionLabel } from "../../domain/sections.js";
 import type { TaskSummary } from "../../domain/task.js";
-import { altPrefix, BOARD_KEY, keyLetter, NEW_TASK_KEY } from "../shared/keys.js";
-import { truncateText } from "../shared/text.js";
+import { altPrefix, ANSWER_KEY, BOARD_KEY, keyLetter, NEW_TASK_KEY } from "../shared/keys.js";
+import { fitPlainText, questionPreview, truncateText } from "../shared/text.js";
 import { priorityIcon, sectionStyle, type TaskVisualColor } from "../shared/task-row.js";
 
 /** The focus row plus one row for what needs the developer or what comes next. */
@@ -11,11 +12,14 @@ const MIN_TITLE_WIDTH = 12;
 const TRAILING_GAP = 3;
 const ACTION_HINTS = [{ key: "i", label: "implement" }, { key: "r", label: "refine" }] as const;
 
+type PendingTask = { readonly id: string; readonly pending?: { readonly question: string } };
+
 export type OverlaySnapshot = {
 	readonly ready: readonly TaskSummary[];
 	readonly inProgress: readonly TaskSummary[];
 	readonly blocked: readonly TaskSummary[];
-	readonly pendingHuman: readonly TaskSummary[];
+	/** Ledger order: the first question is also the Alt+A target. */
+	readonly pendingHuman: readonly PendingTask[];
 	readonly stale: readonly TaskSummary[];
 	/** Tasks this session holds an active claim on; `since` is the claim time. */
 	readonly working?: readonly { readonly task: TaskSummary; readonly since?: string }[];
@@ -79,7 +83,6 @@ export function renderOverlayLines(snapshot: OverlaySnapshot, theme: Theme, widt
 		return [fitStyled(theme, width, "error", "▲", `Task Ledger: ${snapshot.error}`)];
 	}
 
-	const attention = attentionItems(snapshot);
 	const working = snapshot.working ?? [];
 	const rows: Row[] = [];
 	if (working[0]) {
@@ -89,7 +92,7 @@ export function renderOverlayLines(snapshot: OverlaySnapshot, theme: Theme, widt
 		rows.push(nextTaskRow(snapshot.ready));
 	}
 
-	rows.push(...followingRows(snapshot, theme, width, attention, MAX_OVERLAY_LINES - rows.length));
+	rows.push(...followingRows(snapshot, theme, width, MAX_OVERLAY_LINES - rows.length));
 	return layoutRows(theme, width, rows);
 }
 
@@ -97,11 +100,22 @@ export function renderOverlayLines(snapshot: OverlaySnapshot, theme: Theme, widt
 type Row = string | TaskRow;
 
 /** What needs the developer; otherwise the shortcut target while working, or the next ready ids. */
-function followingRows(snapshot: OverlaySnapshot, theme: Theme, width: number, attention: readonly AttentionItem[], room: number): Row[] {
-	if (attention.length > 0) {
-		const shown = attention.slice(0, room);
-		return shown.map((item, index) => attentionRow(theme, width, item, index === shown.length - 1 ? attention.length - shown.length : 0));
+function followingRows(snapshot: OverlaySnapshot, theme: Theme, width: number, room: number): Row[] {
+	const questions = snapshot.pendingHuman.slice(0, room);
+	const rows = questions.map((task, index) => {
+		const hidden = index === questions.length - 1 ? snapshot.pendingHuman.length - questions.length : 0;
+		return questionRow(theme, width, task, hidden, index === 0);
+	});
+	if (rows.length === room) return rows;
+
+	const attention = attentionItems(snapshot);
+	const shown = attention.slice(0, room - rows.length);
+	for (const [index, item] of shown.entries()) {
+		const hidden = index === shown.length - 1 ? attention.length - shown.length : 0;
+		rows.push(attentionRow(theme, width, item, hidden));
 	}
+	if (rows.length) return rows;
+
 	const [target, ...after] = snapshot.ready;
 	if (!target) return [];
 	// The Alt shortcuts still act on the first ready task while this session works.
@@ -116,7 +130,7 @@ function appendStatusCount(parts: string[], theme: Theme, label: SectionLabel, c
 }
 
 export function hasVisibleContent(snapshot: OverlaySnapshot): boolean {
-	return Boolean(snapshot.error || snapshot.ready.length > 0 || (snapshot.working?.length ?? 0) > 0 || attentionItems(snapshot).length > 0);
+	return Boolean(snapshot.error || snapshot.ready.length || snapshot.working?.length || snapshot.pendingHuman.length || snapshot.stale.length || snapshot.blocked.length);
 }
 
 type Styled = readonly [text: string, color: TaskVisualColor];
@@ -128,16 +142,15 @@ function attentionItems(snapshot: OverlaySnapshot): AttentionItem[] {
 	const items = (label: SectionLabel, text: string, tasks: readonly TaskSummary[]) =>
 		tasks.map((task) => ({ task, ...sectionStyle(label), label: text }));
 	return [
-		...items("Pending human", "waiting for your answer", snapshot.pendingHuman),
 		...items("Stale claims", "claim expired", snapshot.stale),
 		...items("Blocked", "blocked", snapshot.blocked),
 	];
 }
 
 /** `alt: i implement · r refine`, keys brighter than their labels. */
-function actionHints(): Styled[] {
+function actionHints(actions: readonly KeyHint[] = ACTION_HINTS): Styled[] {
 	const hints: Styled[] = [[`${altPrefix()} `, "dim"]];
-	for (const [index, { key, label }] of ACTION_HINTS.entries()) {
+	for (const [index, { key, label }] of actions.entries()) {
 		if (index > 0) hints.push([" · ", "dim"]);
 		hints.push([key, "text"], [` ${label}`, "dim"]);
 	}
@@ -206,12 +219,31 @@ function renderTaskRow(theme: Theme, width: number, { left, title, trailing }: T
 	return styled(theme, [...left, [shownTitle, "text"], [" ".repeat(column - fixed - shownTitle.length), "dim"], ...trailing], width);
 }
 
-/** `? task-x3m waiting for your answer · <title…>  +2`. */
+/** Reserve the count and answer shortcut before fitting the one-line question. */
+function questionRow(theme: Theme, width: number, task: PendingTask, hidden: number, first: boolean): string {
+	const { icon, color } = sectionStyle("Pending human");
+	const left: Styled[] = [[`${icon} `, color], [task.id, "dim"]];
+	const more = hidden > 0 ? ` +${hidden}` : "";
+	const room = width - visibleLength(left) - more.length;
+	const hint = first && task.pending ? answerHint(room) : [];
+	const preview = questionPreview(task.pending?.question ?? "", room - visibleLength(hint) - 1);
+	return styled(theme, [...left, [preview ? ` ${preview}` : "", "text"], [more, "dim"], ...hint], width);
+}
+
+function answerHint(room: number): Styled[] {
+	const full = actionHints([{ key: keyLetter(ANSWER_KEY), label: "answer" }]);
+	const gap = " ".repeat(TRAILING_GAP);
+	// Leave at least a space, a character and the ellipsis before the full hint.
+	if (room >= visibleLength(full) + gap.length + 3) return [[gap, "dim"], ...full];
+	const compact: Styled[] = [[` ${altPrefix()} `, "dim"], [keyLetter(ANSWER_KEY), "text"]];
+	return room >= visibleLength(compact) ? compact : [];
+}
+
 function attentionRow(theme: Theme, width: number, item: AttentionItem, hidden: number): string {
 	const id = typeof item.task.id === "string" ? item.task.id : "unknown";
 	const title = typeof item.task.title === "string" ? item.task.title : "";
 	const more = hidden > 0 ? ` +${hidden}` : "";
-	const left: Styled[] = [[`${item.icon} `, item.color], [`${id} `, "dim"], [item.label, item.color]];
+	const left: Styled[] = [[`${item.icon} `, item.color], [id, "dim"], [` ${item.label}`, item.color]];
 	const budget = width - visibleLength(left) - more.length - 3;
 	const shownTitle = title && budget >= MIN_TITLE_WIDTH ? ` · ${truncateText(title, budget)}` : "";
 	return styled(theme, [...left, [shownTitle, "muted"], [more, "dim"]], width);
@@ -228,7 +260,7 @@ function nextRow(theme: Theme, width: number, tasks: readonly TaskSummary[]): st
 }
 
 function visibleLength(parts: readonly Styled[]): number {
-	return parts.reduce((sum, [text]) => sum + text.length, 0);
+	return parts.reduce((sum, [text]) => sum + visibleWidth(text), 0);
 }
 
 /** Style the parts, cutting the plain text at the width so the row never wraps. */
@@ -237,9 +269,9 @@ function styled(theme: Theme, parts: readonly Styled[], width: number): string {
 	const out: string[] = [];
 	for (const [text, color] of parts) {
 		if (room <= 0 || text.length === 0) continue;
-		const piece = text.length <= room ? text : truncateText(text, room);
+		const piece = fitPlainText(text, room);
 		out.push(theme.fg(color, piece));
-		room -= piece.length;
+		room -= visibleWidth(piece);
 	}
 	return out.join("");
 }

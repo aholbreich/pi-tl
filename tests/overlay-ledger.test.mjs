@@ -59,6 +59,20 @@ test("overlay discovers a parent SDK ledger and reports section counts", async (
 	assert.equal(result.overlay.firstReadyTaskId(), "task-ready");
 });
 
+test("the question preview and Alt+A target the same task in priority then ID order", async t => {
+	const fixture = await createLedgerFixture([
+		{ id: "task-audit", status: "pending_human", priority: "low", question: "Which log level?" },
+		{ id: "task-release", status: "pending_human", priority: "high", question: "Ship today?" },
+		{ id: "task-login", status: "pending_human", priority: "high", question: "Which provider?" },
+		{ id: "task-ready" },
+	]);
+	t.after(fixture.cleanup);
+	const { overlay, widgets } = await refreshOverlay(t, fixture);
+	const lines = widgets.at(-1).value({ requestRender() {} }, plain).render(80);
+	assert.equal(overlay.firstPendingTaskId(), "task-login");
+	assert.equal(lines[1], `? task-login Which provider? +2   ${ALT} a answer`);
+});
+
 test("expired claims count as stale, need the developer and are not exposed as ready shortcuts", async (t) => {
 	const fixture = await createLedgerFixture([{ id: "task-stale", title: "Expired claim", status: "stale" }]);
 	t.after(fixture.cleanup);
@@ -85,6 +99,37 @@ test("this session's claim shows as the working row with the time since the clai
 	assert.deepEqual(rest, []);
 	assert.match(row, /^now: {2}task-mine My work +working \d+d$/);
 	assert.match(next, /^next: task-ready Next +.*i implement · r refine$/);
+});
+
+test("the editor tracks live claims even with the summary hidden and resets only after our own message", async (t) => {
+	const messages = [];
+	const task = { id: "task-mine", title: "My work", status: "in_progress", claim: { actor: "pi:mine" } };
+	let inventory = [];
+	const overlay = new TaskSummaryController({
+		readSummary: async () => ({ inventory, ready: [] }),
+		ledgerDir: async () => undefined,
+	});
+	t.after(() => overlay.dispose());
+	const ctx = {
+		cwd: "/", hasUI: true, sessionManager: { getSessionId: () => "mine" },
+		ui: { theme, setWidget() {}, setStatus() {}, notify() {}, setWorkingMessage: id => messages.push(id) },
+	};
+	await overlay.toggle(ctx);
+	await overlay.refresh(ctx);
+	assert.deepEqual(messages, []);
+	inventory = [task];
+	await overlay.refresh(ctx);
+	await overlay.refresh(ctx);
+	assert.deepEqual(messages, ["task-mine"]);
+	inventory = [{ ...task, claim: { ...task.claim, expires_at: "2000-01-01T00:00:00Z" } }];
+	await overlay.refresh(ctx);
+	inventory = [];
+	await overlay.refresh(ctx);
+	assert.deepEqual(messages, ["task-mine", undefined]);
+	inventory = [task];
+	await overlay.refresh(ctx);
+	overlay.dispose();
+	assert.deepEqual(messages, ["task-mine", undefined, "task-mine", undefined]);
 });
 
 test("empty SDK ledger reports zero ready tasks and hides the widget", async (t) => {

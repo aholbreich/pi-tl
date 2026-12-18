@@ -18,7 +18,7 @@ Given("the task summary contains these tasks:", function (this: ActionWorld, tab
   this.taskSummary = {
     snapshot: {
       ready: tasks.filter(task => task.section === "Ready"),
-      pendingHuman: tasks.filter(task => task.section === "Pending"),
+      pendingHuman: tasks.filter(task => task.section === "Pending").map(({ id, question }) => ({ id, pending: { question } })),
       blocked: tasks.filter(task => task.section === "Blocked"),
       working: tasks.filter(task => task.section === "Working").map(task => ({ task })),
       inProgress: tasks.filter(task => task.section === "Working"), stale: [],
@@ -38,7 +38,13 @@ Then("only {string} shows the implement and refine shortcuts", function (this: A
   assert.ok(legends[0].startsWith(`next: ${id} `), `expected the shortcuts on the row of ${id}: ${legends[0]}`);
 });
 
-Then("the task summary shows no action legend", function (this: ActionWorld) {
+Then("only {string} shows the answer shortcut", function (this: ActionWorld, id: string) {
+  const hinted = this.taskSummary.lines.filter(line => line.includes("a answer"));
+  assert.equal(hinted.length, 1);
+  assert.ok(hinted[0]?.startsWith(`? ${id} `));
+});
+
+Then("the task summary offers no implement or refine shortcut", function (this: ActionWorld) {
   const { snapshot, lines } = this.taskSummary;
   for (const task of snapshot.pendingHuman) assert.ok(lines.some(line => line.includes(`${task.id} `)), `missing ${task.id}`);
   assert.ok(lines.every(line => !line.includes(SHORTCUTS)));
@@ -52,6 +58,6 @@ Then("the second row lists {string} as the next ready tasks", function (this: Ac
   assert.equal(this.taskSummary.lines[1], `then: ${ids}`);
 });
 
-Then("the second row shows that {string} is waiting for the developer's answer", function (this: ActionWorld, id: string) {
-  assert.match(this.taskSummary.lines[1] ?? "", new RegExp(`^\\? ${id} waiting for your answer`));
+Then("the second row shows {string} for {string}", function (this: ActionWorld, question: string, id: string) {
+  assert.ok(this.taskSummary.lines[1]?.startsWith(`? ${id} ${question}`));
 });

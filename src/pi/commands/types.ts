@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { LedgerPort } from "../../application/ledger-port.js";
 
-type BoardActionLedger = Pick<LedgerPort, "readInventory" | "readDetails" | "readTask" | "claim" | "cancel" | "remove" | "changeAs">;
+type BoardActionLedger = Pick<LedgerPort, "readInventory" | "readPendingQuestions" | "readDetails" | "readTask" | "claim" | "cancel" | "remove" | "changeAs">;
 export type CommandLedger = BoardActionLedger & Pick<LedgerPort, "writeSteps">;
 
 type ShortcutKey = Parameters<ExtensionAPI["registerShortcut"]>[0];

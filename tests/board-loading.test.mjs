@@ -54,7 +54,7 @@ test("all board inventory contains all 15 tasks instead of only ready work", asy
 	assert.ok(component);
 	assert.match(component.render(120).join("\n"), /Waiting 4/);
 	assert.match(component.render(120).join("\n"), /of 10/);
-	component.handleInput("a");
+	component.handleInput("f");
 	assert.match(component.render(120).join("\n"), /of 15/);
 	assert.deepEqual(selectedIds(component).sort(), inventory.map((task) => task.id).sort());
 });
@@ -67,7 +67,7 @@ test("stale tasks appear once in the stale section and remain reachable in all v
 
 	assert.match(component.render(120).join("\n"), /◇ task-stale/);
 	assert.doesNotMatch(component.render(120).join("\n"), /◐ task-stale/);
-	component.handleInput("a");
+	component.handleInput("f");
 	assert.deepEqual(selectedIds(component).sort(), ["task-ready", "task-stale"]);
 });
 
